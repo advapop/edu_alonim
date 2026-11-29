@@ -73,6 +73,8 @@
   document.addEventListener('DOMContentLoaded', () => {
     boot().catch((err) => {
       console.error(err);
+      /* בשרת: מציגים את סיבת התקלה (למשל מסד נתונים שלא חובר), כדי שאפשר יהיה לתקן */
+      if (A.config.mode === 'server' && A.pages.auth) { A.pages.auth.problem(err.message); return; }
       document.getElementById('view').innerHTML = '<div class="page"><div class="card empty"><strong>לא ניתן היה לטעון את המערכת</strong><span>נסו לרענן את הדף.</span></div></div>';
     });
   });

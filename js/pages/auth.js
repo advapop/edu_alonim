@@ -109,5 +109,14 @@
     });
   }
 
-  A.pages.auth = { login, changePassword, setup };
+  /* תקלה בחיבור לשרת – עם הסבר במקום הודעה כללית */
+  function problem(message) {
+    const el = screen('<h1 class="auth-title">המערכת עדיין לא מוכנה</h1>' +
+      '<p class="auth-error" role="alert">' + icon('alert', 'icon-sm') + '<span>' + esc(message || 'לא ניתן להתחבר לשרת') + '</span></p>' +
+      '<p class="auth-lead">אם מסד הנתונים עוד לא חובר: ב-Vercel ← Storage ← Neon ← Connect, ואז Deployments ← Redeploy.</p>' +
+      '<button class="btn btn-secondary auth-submit" type="button" data-retry>ניסיון נוסף</button>');
+    el.querySelector('[data-retry]').addEventListener('click', () => location.reload());
+  }
+
+  A.pages.auth = { login, changePassword, setup, problem };
 })(window.Alonim);

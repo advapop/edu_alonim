@@ -219,7 +219,7 @@
     if (r.status !== 204) { try { data = await r.json(); } catch (e) { data = null; } }
     if (!r.ok) {
       if (r.status === 401 && !/^\/auth\/login|^\/setup/.test(path)) document.dispatchEvent(new CustomEvent('alonim:unauthorized'));
-      throw Object.assign(new Error((data && data.error) || 'שגיאה בתקשורת עם השרת'), { code: r.status === 403 ? 'FORBIDDEN' : r.status === 401 ? 'UNAUTHORIZED' : 'HTTP', status: r.status });
+      throw Object.assign(new Error((data && data.error) || 'שגיאה בתקשורת עם השרת (קוד ' + r.status + ')'), { code: r.status === 403 ? 'FORBIDDEN' : r.status === 401 ? 'UNAUTHORIZED' : 'HTTP', status: r.status });
     }
     return data;
   }
