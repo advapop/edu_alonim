@@ -87,6 +87,6 @@ module.exports = function db() {
   if (store) return store;
   if (URL_) store = pgStore();
   else if (process.env.LOCAL_DB_FILE) store = fileStore(process.env.LOCAL_DB_FILE);
-  else throw Object.assign(new Error('מסד הנתונים לא הוגדר (DATABASE_URL)'), { status: 500 });
+  else throw Object.assign(new Error('מסד הנתונים עדיין לא חובר לאתר (חסר DATABASE_URL)'), { status: 503 });
   return store;
 };

@@ -199,6 +199,8 @@ module.exports = async function router(req, res) {
   catch (err) {
     const status = err.status || 500;
     if (status === 500) console.error(err);
-    send(res, status, { error: status === 500 ? 'שגיאה בשרת. נסו שוב' : err.message });
+    /* תקלת התחברות למסד הנתונים – הודעה ברורה (בלי פרטים טכניים רגישים) */
+    const dbIssue = status === 500 && /ECONN|ENOTFOUND|password authentication|database|neon|fetch failed|relation/i.test(String(err.message));
+    send(res, dbIssue ? 503 : status, { error: dbIssue ? 'אין חיבור למסד הנתונים. בדקו ב-Vercel שהמסד מחובר ובצעו Redeploy' : status === 500 ? 'שגיאה בשרת. נסו שוב' : err.message });
   }
 };
