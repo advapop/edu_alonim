@@ -7,7 +7,10 @@
 'use strict';
 const fs = require('fs');
 
-const URL_ = process.env.DATABASE_URL || process.env.POSTGRES_URL || '';
+/* כתובת החיבור: DATABASE_URL, ואם Vercel קרא לה בשם אחר (קידומת מותאמת) – כל משתנה *_URL שמתחיל ב-postgres */
+const URL_ = process.env.DATABASE_URL || process.env.POSTGRES_URL ||
+  (Object.keys(process.env).filter((k) => /_URL$/.test(k) && !/UNPOOLED|NON_POOLING/.test(k)).map((k) => process.env[k])
+    .find((v) => /^postgres(ql)?:\/\//.test(String(v))) || '');
 
 /* ---------------- PostgreSQL ---------------- */
 function pgStore() {
