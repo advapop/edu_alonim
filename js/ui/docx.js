@@ -49,28 +49,30 @@
 
   function bodyXml(text, K) {
     const out = [];
+    /* noteMode: 'pending' = נכתב "להמשך:" לבד, והתבליט הבא יוצג איתו בשורה אחת (כמו בתבנית) */
     let noteMode = false;
+    const flushPending = () => { if (noteMode === 'pending') out.push('<w:p>' + K.note.pPr + run(K.note.rPrB, 'להמשך:') + '</w:p>'); noteMode = false; };
     String(text || '').split('\n').forEach((raw) => {
       const l = raw.trim();
-      if (!l) { noteMode = false; return; }
+      if (!l) { flushPending(); return; }
       const m = l.match(/^[-•]\s+(.*)$/);
       if (m) {
+        if (noteMode === 'pending') { out.push(P(K.note, m[1], 'להמשך:')); noteMode = true; return; }
         if (noteMode) { out.push(P(K.note, m[1])); return; }
         const sl = splitLabel(m[1]);
         out.push(sl ? P(K.bullet, sl[1], sl[0]) : P(K.bullet, m[1]));
         return;
       }
-      noteMode = false;
+      flushPending();
       if (/^להמשך\s*:/.test(l)) {
         const rest = l.replace(/^להמשך\s*:\s*/, '');
         if (rest) { out.push(P(K.note, rest, 'להמשך:')); return; }
-        /* "להמשך:" לבד – התבליטים שאחריו נכנסים לתיבת ההמשך */
-        noteMode = true;
-        out.push('<w:p>' + K.note.pPr + run(K.note.rPrB, 'להמשך:') + '</w:p>');
+        noteMode = 'pending';
         return;
       }
       out.push(P(K.para, l));
     });
+    flushPending();
     return out.join('');
   }
 
