@@ -93,9 +93,11 @@ async function handle(req, res) {
   }
   if (path === 'setup/init' && method === 'POST') {
     if ((await db().count('users')) > 0) throw fail(409, 'המערכת כבר הוגדרה');
-    const code = process.env.SETUP_CODE || '';
-    const given = String(body.code || '');
-    if (!code || given.length !== code.length || !crypto.timingSafeEqual(Buffer.from(given), Buffer.from(code))) throw fail(403, 'קוד ההגדרה שגוי');
+    const code = String(process.env.SETUP_CODE || '').trim();
+    if (!code) throw fail(403, 'קוד ההגדרה עדיין לא נקלט באתר. ודאו ש-SETUP_CODE נשמר ב-Vercel עם Production, ובצעו Redeploy');
+    const given = String(body.code || '').trim();
+    const a = Buffer.from(given), b = Buffer.from(code);
+    if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) throw fail(403, 'קוד ההגדרה שגוי. שימו לב לרווחים ולאותיות גדולות/קטנות');
     const data = body.data;
     if (!data || data.__app !== APP_ID || !Array.isArray(data.users)) throw fail(400, 'הקובץ אינו גיבוי של המערכת');
     const chair = data.users.find((u) => u.role === 'chair');
