@@ -11,7 +11,21 @@
     render: (el, ctx) => (A.services.session.can(action) ? page.render(el, ctx) : A.pages.forbidden.render(el, ctx))
   });
 
+  /* בשרת: הגדרה ראשונית → התחברות → החלפת סיסמה זמנית → המערכת */
+  async function serverGate() {
+    const S = A.repos.server;
+    const st = await S.setupStatus();
+    if (!st.initialized) { A.pages.auth.setup(); return false; }
+    let me;
+    try { me = await S.me(); } catch (err) { if (err.code === 'UNAUTHORIZED') { A.pages.auth.login(); return false; } throw err; }
+    if (me.mustChange) { A.pages.auth.changePassword(true); return false; }
+    A.config.me = me.user;
+    document.addEventListener('alonim:unauthorized', () => location.reload(), { once: true });
+    return true;
+  }
+
   async function boot() {
+    if (A.config.mode === 'server' && !(await serverGate())) return;
     await A.services.session.init();
 
     router.add('/home', A.pages.home);

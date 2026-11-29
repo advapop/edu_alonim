@@ -206,29 +206,76 @@
 
   /* מימוש עתידי מול שרת מאובטח (לא פעיל בפרוטוטייפ).
      השרת אחראי לבדיקת הרשאות ולרישום audit log. */
-  function createApiRepositories(baseUrl) {
-    const req = (method, path, body) => fetch(baseUrl + path, {
-      method, credentials: 'include',
+  /* ---------------- שרת (api) ----------------
+     כל הנתונים נטענים בקריאה אחת ונשמרים בזיכרון לזמן קצר; כל שינוי נשלח מיד לשרת.
+     ההרשאות נבדקות בשרת. */
+  async function apiReq(baseUrl, method, path, body) {
+    const r = await fetch(baseUrl + path, {
+      method, credentials: 'same-origin',
       headers: body ? { 'Content-Type': 'application/json' } : undefined,
       body: body ? JSON.stringify(body) : undefined
-    }).then((r) => {
-      if (!r.ok) throw Object.assign(new Error('HTTP ' + r.status), { code: r.status === 403 ? 'FORBIDDEN' : 'HTTP' });
-      return r.status === 204 ? true : r.json();
     });
-    const collection = (path) => ({
-      list: () => req('GET', path),
-      get: (id) => req('GET', path + '/' + encodeURIComponent(id)),
-      create: (data) => req('POST', path, data),
-      update: (id, patch) => req('PATCH', path + '/' + encodeURIComponent(id), patch),
-      remove: (id) => req('DELETE', path + '/' + encodeURIComponent(id))
+    let data = null;
+    if (r.status !== 204) { try { data = await r.json(); } catch (e) { data = null; } }
+    if (!r.ok) {
+      if (r.status === 401 && !/^\/auth\/login|^\/setup/.test(path)) document.dispatchEvent(new CustomEvent('alonim:unauthorized'));
+      throw Object.assign(new Error((data && data.error) || 'שגיאה בתקשורת עם השרת'), { code: r.status === 403 ? 'FORBIDDEN' : r.status === 401 ? 'UNAUTHORIZED' : 'HTTP', status: r.status });
+    }
+    return data;
+  }
+
+  function createApiRepositories(baseUrl) {
+    const req = (method, path, body) => apiReq(baseUrl, method, path, body);
+    let cache = null, loadedAt = 0, loading = null;
+    const ensure = (force) => {
+      if (cache && !force && Date.now() - loadedAt < 20000) return Promise.resolve(cache);
+      if (!loading) loading = req('GET', '/data').then((d) => { cache = d; loadedAt = Date.now(); loading = null; return d; }, (e) => { loading = null; throw e; });
+      return loading;
+    };
+    const collection = (path, name) => ({
+      list: async () => clone((await ensure())[name] || []),
+      get: async (id) => clone(((await ensure())[name] || []).find((x) => x.id === id) || null),
+      async create(data) {
+        const item = await req('POST', '/data/' + path, data);
+        (await ensure())[name].push(item);
+        return clone(item);
+      },
+      async update(id, patch) {
+        const item = await req('PATCH', '/data/' + path + '/' + encodeURIComponent(id), patch);
+        const list = (await ensure())[name]; const i = list.findIndex((x) => x.id === id);
+        if (i >= 0) list[i] = item; else list.push(item);
+        return clone(item);
+      },
+      async remove(id) {
+        await req('DELETE', '/data/' + path + '/' + encodeURIComponent(id));
+        const c = await ensure(); c[name] = c[name].filter((x) => x.id !== id);
+        return true;
+      }
     });
     return {
-      users: collection('/users'), values: collection('/values'), policySections: collection('/policy-sections'),
-      meetings: collection('/meetings'), protocols: collection('/protocols'), protocolComments: collection('/protocol-comments'), decisions: collection('/decisions'),
-      decisionComments: collection('/decision-comments'), workProcesses: collection('/work-processes'),
-      workTasks: collection('/work-tasks'), workChanges: collection('/work-changes'), documents: collection('/documents'), documentTopics: collection('/document-topics'),
-      procedures: collection('/procedures'), activity: collection('/activity'), notifications: collection('/notifications'),
+      users: collection('users', 'users'), values: collection('values', 'values'), policySections: collection('policy-sections', 'policySections'),
+      meetings: collection('meetings', 'meetings'), protocols: collection('protocols', 'protocols'), protocolComments: collection('protocol-comments', 'protocolComments'),
+      decisions: collection('decisions', 'decisions'), decisionComments: collection('decision-comments', 'decisionComments'),
+      workProcesses: collection('work-processes', 'workProcesses'), workTasks: collection('work-tasks', 'workTasks'), workChanges: collection('work-changes', 'workChanges'),
+      documents: collection('documents', 'documents'), documentTopics: collection('document-topics', 'documentTopics'),
+      procedures: collection('procedures', 'procedures'), activity: collection('activity', 'activity'), notifications: collection('notifications', 'notifications'),
+      refresh: () => ensure(true),
       resetDemo() {}
+    };
+  }
+
+  /* פעולות התחברות וניהול מול השרת */
+  function createServerApi(baseUrl) {
+    const req = (method, path, body) => apiReq(baseUrl, method, path, body);
+    return {
+      setupStatus: () => req('GET', '/setup/status'),
+      setupInit: (code, data, password) => req('POST', '/setup/init', { code, data, password }),
+      me: () => req('GET', '/auth/me'),
+      login: (username, password, remember) => req('POST', '/auth/login', { username, password, remember }),
+      logout: () => req('POST', '/auth/logout', {}),
+      changePassword: (current, next) => req('POST', '/auth/password', { current, next }),
+      resetPassword: (userId) => req('POST', '/admin/reset-password', { userId }),
+      exportAll: () => req('GET', '/export')
     };
   }
 
@@ -246,6 +293,9 @@
     A.config.demoToday = A.config.snapshotAt ? A.config.snapshotAt.slice(0, 10) : todayIso();
   } else if (A.config.dataSource === 'api') {
     A.repos = createApiRepositories(A.config.apiBaseUrl);
+    A.repos.server = createServerApi(A.config.apiBaseUrl);
+    A.config.mode = 'server';
+    A.config.demoToday = todayIso();
   } else {
     const db = loadDemoDb();
     A.repos = createMockRepositories(db);

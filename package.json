@@ -1,0 +1,13 @@
+{
+  "name": "alonim-education",
+  "private": true,
+  "description": "מערכת ועדת החינוך – קיבוץ אלונים",
+  "engines": { "node": "22.x" },
+  "scripts": {
+    "dev": "node tools/dev-server.js",
+    "build-viewer": "node tools/build-viewer.js"
+  },
+  "dependencies": {
+    "@neondatabase/serverless": "^1.0.0"
+  }
+}

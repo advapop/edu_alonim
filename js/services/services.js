@@ -17,11 +17,13 @@
     currentUser() {
       /* בעותק לצפייה תמיד צופה, בלי לכתוב לאחסון הדפדפן */
       if (A.config.mode === 'snapshot') return usersCache.find((u) => u.id === 'viewer');
+      /* בשרת: המשתמש שהתחבר */
+      if (A.config.mode === 'server') return usersCache.find((u) => u.id === (A.config.me || {}).id) || A.config.me;
       const id = store.get().currentUserId;
       return usersCache.find((u) => u.id === id) || usersCache[0];
     },
     /* מתג הדגמה בלבד: מעבר בין תפקידים לבדיקת הרשאות */
-    switchTo(userId) { store.set({ currentUserId: userId }); },
+    switchTo(userId) { if (A.config.mode !== 'server') store.set({ currentUserId: userId }); },
     can(action) { return can(this.currentUser(), action); }
   };
 

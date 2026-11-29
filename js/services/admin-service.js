@@ -57,6 +57,11 @@
       } else {
         saved = await R.users.create(Object.assign(data, { role, active: true, createdAt: SP.nowStamp(), passwordStatus: 'initial_pending' }));
         await SP.logActivity('user', role === 'admin' ? 'משתמש נוצר עם הרשאת ניהול' : 'משתמש נוצר', saved.id);
+        /* בשרת: סיסמה זמנית ראשונה למשתמש החדש */
+        if (A.config.mode === 'server') {
+          saved.tempPassword = (await A.repos.server.resetPassword(saved.id)).tempPassword;
+          await R.refresh();
+        }
       }
       await refreshSession();
       return saved;
@@ -72,10 +77,18 @@
       await refreshSession();
     },
 
+    /* בשרת: נוצרת סיסמה זמנית חד-פעמית ומוחזרת להצגה ליו״ר. בפרוטוטייפ רק נרשם. */
     async resetPassword(id) {
       SP.ensure('users.manage');
-      await R.users.update(id, { passwordStatus: 'reset_pending', passwordResetAt: SP.nowStamp() });
+      let temp = null;
+      if (A.config.mode === 'server') {
+        temp = (await A.repos.server.resetPassword(id)).tempPassword;
+        await R.refresh();
+      } else {
+        await R.users.update(id, { passwordStatus: 'reset_pending', passwordResetAt: SP.nowStamp() });
+      }
       await SP.logActivity('user', 'איפוס סיסמה', id);
+      return temp;
     }
   };
 

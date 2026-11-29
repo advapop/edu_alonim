@@ -60,7 +60,9 @@
     $('#sidebar').innerHTML =
       '<nav aria-label="ניווט ראשי">' + html + '</nav>' +
       '<div class="sidebar-foot">' +
-        '<p class="sidebar-note">' + (A.config.mode === 'snapshot'
+        '<p class="sidebar-note">' + (A.config.mode === 'server'
+          ? 'מחובר/ת כ' + esc(session.currentUser().displayName) + ' · המידע שמור בשרת מאובטח'
+          : A.config.mode === 'snapshot'
           ? 'עותק לצפייה בלבד · נכון ל-' + esc(A.config.snapshotAt ? A.core.format.dateShort(A.config.snapshotAt.slice(0, 10)) : '') + '. שינויים לא נשמרים'
           : A.ui.dataTools.isReal()
           ? 'נתונים אמיתיים · שמורים רק בדפדפן הזה. זכרי לגבות לקובץ'
@@ -87,7 +89,8 @@
       '</div>' +
       '<div class="topbar-actions">' +
         '<button class="icon-btn only-mobile" data-action="open-search" aria-label="חיפוש">' + icon('search') + '</button>' +
-        (A.config.mode === 'snapshot'
+        (A.config.mode === 'server' ? ''
+          : A.config.mode === 'snapshot'
           ? '<span class="demo-pill">עותק לצפייה · ' + esc(A.config.snapshotAt ? A.core.format.dateShort(A.config.snapshotAt.slice(0, 10)) : '') + '</span>'
           : A.ui.dataTools.isReal()
           ? '<button type="button" class="demo-pill is-real" data-action="backup" title="המידע שמור רק בדפדפן הזה. לחיצה – גיבוי לקובץ">' + icon('download', 'icon-sm') + '<span data-backup-pill>נתונים אמיתיים · גיבוי</span></button>'
@@ -118,7 +121,13 @@
     $('#profile-menu').innerHTML =
       '<div class="dropdown-head"><div><div>' + esc(u.displayName) + '</div><div class="muted" style="font-size:13px;font-weight:400">' + esc(A.domain.ROLES[u.role].label) + '</div></div></div>' +
       '<div class="dropdown-sep"></div>' +
-      (A.config.mode === 'snapshot'
+      (A.config.mode === 'server'
+        ? (session.can('users.manage')
+            ? item('backup', 'download', 'גיבוי לקובץ', 'עותק של כל המידע, לשמירה ב-Google Drive') +
+              item('viewer-copy', 'file', 'קובץ לצפייה לנציגים', 'קובץ HTML אחד, לצפייה בלבד')
+            : '') +
+          item('change-password', 'shield', 'החלפת סיסמה')
+        : A.config.mode === 'snapshot'
         ? '<div class="dropdown-section">עותק שהיו״ר הפיקה לצפייה. אפשר לעיין בכל התוכן; שינויים והערות לא נשמרים. הערות – ישירות ליו״ר.</div>'
         : real
         ? '<div class="dropdown-section">נתונים אמיתיים · שמורים במחשב זה</div>' +
@@ -244,9 +253,14 @@
         case 'add-materials': closeMenus(); A.ui.dataTools.addMaterials(); break;
         case 'viewer-copy': closeMenus(); A.ui.dataTools.viewerCopy(); break;
         case 'start-real': closeMenus(); A.ui.dataTools.startReal(); break;
+        case 'change-password': closeMenus(); A.pages.auth.changePassword(false); break;
         case 'logout':
           closeMenus();
-          A.ui.toast('התנתקות תהיה זמינה לאחר חיבור מערכת ההתחברות', 'info');
+          if (A.config.mode === 'server') {
+            try { await A.repos.server.logout(); } catch (err) { /* ignore */ }
+            location.hash = '#/home';
+            location.reload();
+          } else A.ui.toast('התנתקות זמינה באתר, אחרי התחברות', 'info');
           break;
         case 'soon':
           e.preventDefault();

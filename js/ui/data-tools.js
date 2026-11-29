@@ -28,7 +28,21 @@
       };
     },
 
-    backup() {
+    /* בשרת: הנתונים המלאים מהשרת (ליו״ר ולמנהלי מערכת) */
+    async serverData() {
+      const data = await A.repos.server.exportAll();
+      return data;
+    },
+
+    async backup() {
+      if (A.config.mode === 'server') {
+        try {
+          const data = await tools.serverData();
+          UI.download('גיבוי-ועדת-חינוך-' + stamp() + '.json', JSON.stringify(data, null, 1), 'application/json');
+          UI.toast('הגיבוי ירד. שמרי את הקובץ בתיקייה של הוועדה ב-Google Drive');
+        } catch (err) { UI.toast(err.message, 'error'); }
+        return;
+      }
       const data = D().exportData();
       const name = 'גיבוי-ועדת-חינוך-' + stamp() + (data.__mode === 'real' ? '' : '-הדגמה') + '.json';
       UI.download(name, JSON.stringify(data, null, 1), 'application/json');
@@ -137,9 +151,15 @@
           '</ul>',
         footer: '<button type="button" class="btn btn-primary" data-go>' + icon('download') + 'הורדת הקובץ</button><button type="button" class="btn btn-secondary" data-close>ביטול</button>'
       });
-      md.el.querySelector('[data-go]').addEventListener('click', () => {
+      md.el.querySelector('[data-go]').addEventListener('click', async () => {
+        let snap;
+        if (A.config.mode === 'server') {
+          try { snap = await tools.serverData(); } catch (err) { UI.toast(err.message, 'error'); return; }
+          delete snap.__app; delete snap.__exportedAt;
+          snap.__snapshotAt = new Date().toISOString();
+        } else snap = D().snapshotData();
         /* "<" מקודד כדי שטקסט בנתונים לא יסגור את תגית הסקריפט */
-        const json = JSON.stringify(D().snapshotData()).replace(/</g, '\\u003c');
+        const json = JSON.stringify(snap).replace(/</g, '\\u003c');
         const html = A.viewerTemplate.replace('<!--ALONIM_SNAPSHOT-->', '<script>window.ALONIM_SNAPSHOT = ' + json + ';</script>');
         UI.download('ועדת-חינוך-לצפייה-' + stamp() + '.html', html, 'text/html');
         md.close();

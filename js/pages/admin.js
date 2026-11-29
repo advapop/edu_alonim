@@ -73,8 +73,13 @@
       try {
         if (e.target.closest('[data-edit]')) return openUserEditor(u, update);
         if (e.target.closest('[data-reset]')) {
-          if (!(await UI.confirm({ title: 'איפוס סיסמה', text: 'לאפס את הסיסמה של ' + u.displayName + '? הסיסמה הנוכחית תפסיק לעבוד. בגרסה המלאה תיווצר סיסמה זמנית חד-פעמית, ותמסרי אותה באופן אישי. בפרוטוטייפ לא נשמרות סיסמאות.', confirmLabel: 'איפוס' }))) return;
-          await U.resetPassword(u.id); UI.toast('הסיסמה אופסה והפעולה נרשמה ביומן'); return update();
+          const server = A.config.mode === 'server';
+          if (!(await UI.confirm({ title: server ? 'סיסמה זמנית חדשה' : 'איפוס סיסמה',
+            text: server ? 'ליצור סיסמה זמנית חדשה ל' + u.displayName + '? הסיסמה הקיימת תפסיק לעבוד, והוא/היא יתבקשו לבחור סיסמה אישית בכניסה.'
+              : 'לאפס את הסיסמה של ' + u.displayName + '? בפרוטוטייפ לא נשמרות סיסמאות; באתר תיווצר סיסמה זמנית.', confirmLabel: server ? 'יצירת סיסמה זמנית' : 'איפוס' }))) return;
+          const temp = await U.resetPassword(u.id);
+          if (temp) showTempPassword(u, temp); else UI.toast('הסיסמה אופסה והפעולה נרשמה ביומן');
+          return update();
         }
         if (e.target.closest('[data-del]')) {
           if (!(await UI.confirm({ title: 'הסרת גישה', text: u.displayName + ' לא יוכל/תוכל להיכנס למערכת. ההערות וההיסטוריה שלו/ה נשמרות, ואפשר להחזיר את הגישה בכל עת.', confirmLabel: 'הסרת גישה', danger: true }))) return;
@@ -84,6 +89,26 @@
       } catch (err) { UI.toast(err.message, 'error'); }
     });
     await update();
+  }
+
+  /* סיסמה זמנית – מוצגת פעם אחת בלבד, להעברה אישית לנציג */
+  function showTempPassword(u, temp) {
+    const site = location.origin;
+    const msg = 'שלום ' + u.displayName + ', נפתח לך משתמש במערכת ועדת החינוך.\nכתובת: ' + site + '\nשם משתמש: ' + u.username + '\nסיסמה זמנית: ' + temp + '\nבכניסה הראשונה תתבקש/י לבחור סיסמה אישית.';
+    const md = UI.modal({
+      title: 'פרטי כניסה ל' + u.displayName,
+      body: '<p class="confirm-text">אלה פרטי הכניסה. <strong>הסיסמה הזמנית מוצגת רק עכשיו</strong> – העבירי אותה לנציג באופן אישי (למשל בהודעה פרטית). בכניסה הראשונה הוא יבחר סיסמה משלו.</p>' +
+        '<ul class="kv-list settings-list temp-pw">' +
+          '<li><span>כתובת</span><span class="setting-val ltr">' + esc(site) + '</span></li>' +
+          '<li><span>שם משתמש</span><span class="setting-val ltr">' + esc(u.username) + '</span></li>' +
+          '<li><span>סיסמה זמנית</span><span class="setting-val ltr"><strong>' + esc(temp) + '</strong></span></li>' +
+        '</ul>',
+      footer: '<button type="button" class="btn btn-primary" data-copy>' + icon('file') + 'העתקת ההודעה</button><button type="button" class="btn btn-secondary" data-close>סגירה</button>'
+    });
+    md.el.querySelector('[data-copy]').addEventListener('click', async () => {
+      try { await navigator.clipboard.writeText(msg); UI.toast('ההודעה הועתקה. אפשר להדביק בהודעה פרטית'); }
+      catch (e) { UI.toast('לא ניתן להעתיק אוטומטית. אפשר לסמן ולהעתיק ידנית', 'info'); }
+    });
   }
 
   function openUserEditor(u, onSaved) {
@@ -101,7 +126,9 @@
           roleOpt('member', 'חבר/ת ועדה', 'צפייה, הערות על החלטות ועל טיוטות פרוטוקול') +
           roleOpt('admin', 'מנהל/ת מערכת', 'כל הרשאות היו״ר: עריכה, פרסום, תוכנית עבודה וניהול משתמשים') +
         '</fieldset>' +
-        (u ? '' : '<div class="form-note">' + icon('info') + '<span>בגרסה המלאה תגדירי סיסמה ראשונית שתימסר באופן אישי. בפרוטוטייפ לא נשמרות סיסמאות.</span></div>') +
+        (u ? '' : '<div class="form-note">' + icon('info') + '<span>' + (A.config.mode === 'server'
+          ? 'אחרי השמירה תוצג סיסמה זמנית, להעברה אישית לנציג.'
+          : 'במחשב בלבד לא נשמרות סיסמאות. באתר תיווצר סיסמה זמנית להעברה לנציג.') + '</span></div>') +
       '</form>',
       footer: '<button type="submit" form="userForm" class="btn btn-primary">' + icon('check') + 'שמירה</button><button type="button" class="btn btn-secondary" data-close>ביטול</button>'
     });
@@ -112,7 +139,12 @@
         role: (form.querySelector('input[name="uRole"]:checked') || {}).value };
       if (input.role === 'admin' && (!u || u.role !== 'admin') &&
           !(await UI.confirm({ title: 'מתן הרשאת ניהול', text: input.displayName.trim() + ' יוכל/תוכל לערוך ולפרסם הכל, כולל ניהול משתמשים, בדיוק כמו היו״ר. להמשיך?', confirmLabel: 'מתן הרשאה' }))) return;
-      try { await U.save(input, u ? u.id : null); md.close(); UI.toast(u ? 'פרטי המשתמש עודכנו' : 'המשתמש נוצר'); onSaved(); }
+      try {
+        const saved = await U.save(input, u ? u.id : null);
+        md.close(); onSaved();
+        if (saved.tempPassword) showTempPassword(saved, saved.tempPassword);
+        else UI.toast(u ? 'פרטי המשתמש עודכנו' : 'המשתמש נוצר');
+      }
       catch (err) { if (err.code === 'VALIDATION') UI.formErrors(form, err.errors); UI.toast(err.message, 'error'); }
     });
   }
@@ -162,6 +194,12 @@
   /* ============ Data & backup ============ */
   function dataCard() {
     const DT = A.ui.dataTools;
+    if (A.config.mode === 'server') {
+      return '<article class="card">' + UI.cardHead({ icon: 'download', title: 'נתונים וגיבוי', subtitle: 'המידע שמור בשרת מאובטח' }) +
+        '<p class="help">מומלץ לגבות מדי פעם לקובץ ולשמור אותו בתיקייה של הוועדה ב-Google Drive.</p>' +
+        '<div class="btn-row" style="margin-top:12px"><button class="btn btn-primary" data-action="backup">' + icon('download') + 'גיבוי לקובץ</button>' +
+          '<button class="btn btn-secondary" data-action="viewer-copy">' + icon('file') + 'קובץ לצפייה לנציגים</button></div></article>';
+    }
     const st = DT.status();
     if (st.mode === 'real') {
       return '<article class="card' + (st.needsBackup ? ' card-attention' : '') + '">' + UI.cardHead({ icon: 'download', title: 'נתונים וגיבוי', subtitle: 'נתונים אמיתיים · שמורים רק בדפדפן הזה' }) +

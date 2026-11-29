@@ -3,8 +3,9 @@
    ========================================================== */
 window.Alonim = {
   config: {
-    /* 'mock' = נתוני הדגמה מקומיים. בעתיד: 'api' = שרת מאובטח */
-    dataSource: 'mock',
+    /* 'mock' = במחשב בלבד (הדגמה או נתונים אמיתיים בדפדפן) · 'api' = שרת מאובטח עם התחברות.
+       באתר (Vercel) המערכת עובדת אוטומטית מול השרת. קובץ index.html מקומי – במחשב בלבד. */
+    dataSource: (/^https?:$/.test(location.protocol) && (!/^(localhost|127\.0\.0\.1)$/.test(location.hostname) || location.port === '5180')) ? 'api' : 'mock',
     apiBaseUrl: '/api',
     /* תאריך "היום" בפרוטוטייפ, כדי שנתוני הדמה יישארו עקביים */
     demoToday: '2026-11-27',
@@ -43,8 +44,9 @@ window.Alonim = {
   const DAY = 86400000;
   A.core.format = {
     parse,
-    date: (iso) => parse(iso).toLocaleDateString('he-IL', { day: 'numeric', month: 'long', year: 'numeric' }),
-    dateShort: (iso) => { const d = parse(iso); return d.getDate() + '.' + (d.getMonth() + 1) + '.' + String(d.getFullYear()).slice(2); },
+    /* תאריך חסר מוצג כ"—" במקום לשבור את המסך */
+    date: (iso) => (iso ? parse(iso).toLocaleDateString('he-IL', { day: 'numeric', month: 'long', year: 'numeric' }) : '—'),
+    dateShort: (iso) => { if (!iso) return '—'; const d = parse(iso); return d.getDate() + '.' + (d.getMonth() + 1) + '.' + String(d.getFullYear()).slice(2); },
     dayMonth: (iso) => { const d = parse(iso); return d.getDate() + '.' + (d.getMonth() + 1); },
     weekday: (iso) => parse(iso).toLocaleDateString('he-IL', { weekday: 'long' }),
     month: (iso) => parse(iso).toLocaleDateString('he-IL', { month: 'long' }),
