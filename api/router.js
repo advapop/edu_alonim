@@ -81,7 +81,15 @@ async function handle(req, res) {
 
   /* ---------- הגדרה ראשונית ---------- */
   if (path === 'setup/status' && method === 'GET') {
-    return send(res, 200, { initialized: (await db().count('users')) > 0 });
+    try { return send(res, 200, { initialized: (await db().count('users')) > 0 }); }
+    catch (err) {
+      /* אבחון: רק שמות המשתנים (בלי ערכים) והסביבה, כדי לדעת למה אין חיבור */
+      if (err.status === 503) {
+        return send(res, 503, { error: err.message, environment: process.env.VERCEL_ENV || '',
+          variables: Object.keys(process.env).filter((k) => /URL|PG|POSTGRES|DATABASE|NEON/i.test(k) && !/^VERCEL/.test(k)).sort() });
+      }
+      throw err;
+    }
   }
   if (path === 'setup/init' && method === 'POST') {
     if ((await db().count('users')) > 0) throw fail(409, 'המערכת כבר הוגדרה');
