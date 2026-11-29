@@ -1,0 +1,13 @@
+# הגנה: קבצי נתונים אמיתיים לעולם לא עולים לגיטהב
+גיבוי-*.json
+חומרים-*.json
+ועדת-חינוך-לצפייה-*.html
+*.backup.json
+
+# מערכת הפעלה ועורכים
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+node_modules/
+.vercel/

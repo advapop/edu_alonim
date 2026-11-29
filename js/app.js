@@ -1,0 +1,65 @@
+/* ==========================================================
+   Bootstrap – רישום מסכים והפעלת המערכת
+   ========================================================== */
+(function (A) {
+  'use strict';
+  const router = A.core.router;
+
+  /* עוטף מסך בבדיקת הרשאה (בצד הלקוח; בשרת תיבדק שוב) */
+  const guard = (page, action) => ({
+    title: page.title,
+    render: (el, ctx) => (A.services.session.can(action) ? page.render(el, ctx) : A.pages.forbidden.render(el, ctx))
+  });
+
+  async function boot() {
+    await A.services.session.init();
+
+    router.add('/home', A.pages.home);
+    router.add('/decisions', A.pages.decisions);
+    router.add('/decisions/:id', A.pages.decisionDetail);
+    router.add('/meetings', A.pages.meetings);
+    router.add('/meetings/:id', A.pages.meetingDetail);
+    router.add('/protocols/:id', A.pages.protocolDetail);
+    router.add('/knowledge/protocols', A.pages.protocolsList);
+    router.add('/knowledge/values', A.pages.values);
+    router.add('/knowledge/values/:id', A.pages.policySection);
+    router.add('/knowledge/procedures', A.pages.procedures);
+    router.add('/knowledge/documents', A.pages.documents);
+    router.add('/knowledge/archive', A.pages.archive);
+    router.add('/workplan', A.pages.workplan);
+    router.add('/reports', A.pages.reports);
+    router.add('/admin', guard(A.pages.admin, 'users.manage'));
+    A.pages.placeholders.forEach((p) => {
+      router.add(p.path, p.path === '/admin' ? guard(p, 'users.manage') : p);
+    });
+    router.add('/knowledge', { title: 'מרכז ידע', render: () => { location.replace('#/knowledge/values'); } });
+    router.add('*', A.pages.notFound);
+
+    A.layout.shell.init();
+    router.start(document.getElementById('view'));
+
+    /* קובץ חומרים שנבחר לפני המעבר לנתונים אמיתיים – מוצג עכשיו להוספה */
+    let pending = null;
+    try { pending = sessionStorage.getItem('alonim.pendingMaterials'); sessionStorage.removeItem('alonim.pendingMaterials'); } catch (e) { /* ignore */ }
+    if (pending && A.ui.dataTools.isReal()) {
+      try { const obj = JSON.parse(pending); setTimeout(() => A.ui.dataTools.confirmMaterials(obj), 500); } catch (e) { /* ignore */ }
+    }
+
+    /* הודעה אחרי הוספת חומרים מקובץ */
+    let mergeMsg = null;
+    try { mergeMsg = sessionStorage.getItem('alonim.mergeToast'); sessionStorage.removeItem('alonim.mergeToast'); } catch (e) { /* ignore */ }
+    if (mergeMsg) setTimeout(() => A.ui.toast(mergeMsg + '. כדאי לגבות עכשיו'), 600);
+
+    /* תזכורת גיבוי במצב נתונים אמיתיים */
+    else if (A.ui.dataTools.isReal() && A.ui.dataTools.status().needsBackup) {
+      setTimeout(() => A.ui.toast('יש שינויים שעדיין לא גובו לקובץ. אפשר לגבות מהכפתור בסרגל העליון', 'info'), 1200);
+    }
+  }
+
+  document.addEventListener('DOMContentLoaded', () => {
+    boot().catch((err) => {
+      console.error(err);
+      document.getElementById('view').innerHTML = '<div class="page"><div class="card empty"><strong>לא ניתן היה לטעון את המערכת</strong><span>נסו לרענן את הדף.</span></div></div>';
+    });
+  });
+})(window.Alonim);
