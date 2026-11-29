@@ -309,8 +309,13 @@
       switch (act.dataset.act) {
         case 'export':
           await flushAll();
-          UI.download(p.title + '.doc', P.toWordHtml(await P.get(p.id)), 'application/msword');
-          UI.toast('קובץ ה-Word ירד');
+          try {
+            /* קובץ Word אמיתי לפי תבנית הפרוטוקול של הוועדה */
+            const full = await P.get(p.id);
+            UI.download(full.title.replace(/[\\/:*?"<>|]/g, '-') + '.docx', A.ui.docx.protocolDocx(full, P.metaLine(full)),
+              'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
+            UI.toast('קובץ ה-Word ירד');
+          } catch (err) { console.error(err); UI.toast('לא ניתן היה ליצור את קובץ ה-Word', 'error'); }
           break;
         case 'add-section':
           try { await flushAll(); await P.addSection(p.id); A.core.router.refresh(); } catch (err) { UI.toast(err.message, 'error'); }
