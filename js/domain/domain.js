@@ -23,11 +23,25 @@
    * @typedef {{id:string, type:string, action:string, refId:string, userId:string, at:string}} ActivityEvent
    */
 
+  /* לכל ישיבה שני מסמכים נפרדים: פנימי מורחב, ולפרסום בקהילה. kind חסר = פנימי (נתונים ישנים) */
+  A.domain.PROTOCOL_KIND = {
+    internal: { label: 'פרוטוקול פנימי', short: 'פנימי', cls: 'kind-internal', note: 'תיעוד מלא לשימוש הוועדה. לא להפצה מחוץ לוועדה.' },
+    public: { label: 'פרוטוקול לפרסום בקהילה', short: 'לפרסום', cls: 'kind-public', note: 'הגרסה שיוצאת לקהילה. בלי מידע אישי, רגיש או פרטים שהוחלט לא לפרסם.' }
+  };
+  A.domain.protocolKind = (p) => (p && p.kind === 'public' ? 'public' : 'internal');
+
   A.domain.PROTOCOL_STATUS = {
     draft: { label: 'טיוטה', tone: 'neutral' },
-    comments: { label: 'פתוח להערות', tone: 'attention' },
-    published: { label: 'אושר ופורסם', tone: 'success' },
+    comments: { label: 'בבדיקה', tone: 'attention' },
+    approved: { label: 'מאושר · ממתין לפרסום', tone: 'progress' },
+    published: { label: 'מאושר', tone: 'success' },
     archived: { label: 'בארכיון', tone: 'neutral' }
+  };
+  /* סטטוס לפי סוג: בפנימי "published" = מאושר (סופי); בציבורי = פורסם */
+  A.domain.protocolStatus = (p) => {
+    const st = A.domain.PROTOCOL_STATUS[p.status] || A.domain.PROTOCOL_STATUS.draft;
+    if (p.status === 'published' && A.domain.protocolKind(p) === 'public') return { label: 'פורסם', tone: 'success' };
+    return st;
   };
 
   A.domain.TASK_STATUS = {

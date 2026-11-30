@@ -77,7 +77,7 @@ const sectPr = items.find((x) => x.startsWith('<w:sectPr')) || '';
 
 const out = {
   head, sectPr,
-  header: replaceNth(header, { 3: '{{META}}', 5: '{{NUMBER}}' }),
+  header: replaceNth(header, { 2: '{{TITLE}}', 3: '{{META}}', 5: '{{NUMBER}}' }),
   people: replaceNth(people, { 2: '{{ATTENDEES}}', 4: '{{ABSENTEES}}' }),
   spacer: /<w:t/.test(spacer) && texts(spacer).join('').trim() ? '' : spacer,
   tasks: { prefix: tPrefix, headerRow: rows[0], rowTpl, suffix: tSuffix },

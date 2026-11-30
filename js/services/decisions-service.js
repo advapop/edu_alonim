@@ -19,9 +19,11 @@
   const quarters = () => SP.quarters();
 
   async function lookups() {
-    const [values, policy, protocols, meetings, documents] = await Promise.all([
+    const [values, policy, allProtocols, meetings, documents] = await Promise.all([
       R.values.list(), R.policySections.list(), R.protocols.list(), R.meetings.list(), R.documents.list()
     ]);
+    /* החלטות מקושרות לפרוטוקול הפנימי בלבד */
+    const protocols = allProtocols.filter((p) => A.domain.protocolKind(p) === 'internal');
     const protos = protocols.map((p) => ({ ...p, meetingDate: (meetings.find((m) => m.id === p.meetingId) || {}).date || p.updatedAt }))
       .sort((a, b) => b.meetingDate.localeCompare(a.meetingDate));
     const valueName = (id) => (values.find((v) => v.id === id) || {}).name || '';

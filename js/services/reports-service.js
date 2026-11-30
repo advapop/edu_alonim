@@ -78,11 +78,13 @@
 
     async build(periodId) {
       const p = periods().find((x) => x.id === periodId) || periods()[0];
-      const [tasks, processes, changes, meetings, protocols, decisions, dComments, pComments, values, policy] = await Promise.all([
+      const [tasks, processes, changes, meetings, allProtocols, decisions, dComments, pComments, values, policy] = await Promise.all([
         R.workTasks.list(), R.workProcesses.list(), R.workChanges.list(), R.meetings.list(), R.protocols.list(),
         R.decisions.list(), R.decisionComments.list(), R.protocolComments.list(), R.values.list(), R.policySections.list()
       ]);
       const today = SP.isoDate(A.core.clock.today());
+      /* בדוחות – הפרוטוקול הפנימי בלבד (לכל ישיבה פעם אחת) */
+      const protocols = allProtocols.filter((x) => A.domain.protocolKind(x) === 'internal');
 
       /* --- תוכנית עבודה: מתוכנן מול ביצוע --- */
       const active = tasks.filter((t) => t.status !== 'cancelled');

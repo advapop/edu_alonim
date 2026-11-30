@@ -39,9 +39,11 @@
         R.workProcesses.list(), R.workTasks.list(), R.activity.list(), R.documents.list(), R.policySections.list(), R.protocolComments.list()
       ]);
       /* טיוטות פרוטוקול גלויות ליו״ר בלבד */
-      const protocols = allProtocols
-        .filter((p) => p.status !== 'draft' || can(user, 'protocol.edit'))
+      const visibleAll = allProtocols
+        .filter((p) => !p.archived && (p.status !== 'draft' || can(user, 'protocol.edit')))
         .map((p) => ({ ...p, openComments: protocolComments.filter((c) => c.protocolId === p.id && c.status === 'open').length }));
+      /* ספירות ורשימות – לפי הפרוטוקול הפנימי בלבד, כדי לא לספור ישיבה פעמיים */
+      const protocols = visibleAll.filter((p) => A.domain.protocolKind(p) === 'internal');
       const users = A.services.session.users();
       const today = A.core.clock.today();
       const userName = (id) => (users.find((u) => u.id === id) || {}).displayName || '';
@@ -92,7 +94,8 @@
 
       /* pending for me – לפי תפקיד */
       const pending = [];
-      const openProtocols = protocols.filter((p) => p.status === 'comments');
+      /* מסמכים בבדיקה – גם פנימיים וגם גרסאות לפרסום */
+      const openProtocols = visibleAll.filter((p) => p.status === 'comments');
       if (can(user, 'protocol.edit')) {
         if (comments.length) {
           const nums = [...new Set(comments.map((c) => (decisions.find((d) => d.id === c.decisionId) || {}).number))];
@@ -154,7 +157,7 @@
         { type: 'decisions', label: 'החלטות', icon: 'scale', items: decisions.filter((d) => hit(d.number, d.title, d.text)).map((d) => ({ title: d.title, meta: d.number + ' · ' + F.dateShort(d.date), href: '#/decisions/' + d.id })) },
         { type: 'protocols', label: 'פרוטוקולים וישיבות', icon: 'file', items: [
           ...protocols.filter((p) => (p.status !== 'draft' || A.services.session.can('protocol.edit')) && hit(p.title, ...(p.sections || []).map((s) => s.heading + ' ' + s.body)))
-            .map((p) => ({ title: p.title, meta: A.domain.PROTOCOL_STATUS[p.status].label, href: '#/protocols/' + p.id })),
+            .map((p) => ({ title: p.title, meta: A.domain.PROTOCOL_KIND[A.domain.protocolKind(p)].short + ' · ' + A.domain.protocolStatus(p).label, href: '#/protocols/' + p.id })),
           ...meetings.filter((m) => (m.agendaPublishedAt || A.services.session.can('meeting.manage')) && m.agenda.some((a) => hit(a.title, a.details)))
             .map((m) => ({ title: m.title, meta: 'בסדר היום · ' + F.dateShort(m.date), href: '#/meetings/' + m.id }))
         ] },

@@ -60,7 +60,7 @@ async function checkWrite(user, c, method, id, body) {
   if (method === 'POST' && (c === 'decisionComments' || c === 'protocolComments' || c === 'activity' || c === 'notifications')) {
     if (c === 'protocolComments') {
       const p = body && await db().get('protocols', body.protocolId);
-      if (!p || (p.status !== 'comments' && p.status !== 'published')) throw fail(403, 'אפשר להעיר רק על פרוטוקול שנפתח להערות או פורסם');
+      if (!p || p.archived || !['comments', 'approved', 'published'].includes(p.status)) throw fail(403, 'אפשר להעיר רק על מסמך שנשלח לבדיקה או אושר');
     }
     return;
   }

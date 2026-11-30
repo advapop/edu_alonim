@@ -61,7 +61,7 @@
         value: values.find((v) => v.id === s.valueId),
         decisions: decisions.filter((d) => (d.policySectionIds || []).includes(id)).sort((a, b) => (parseInt(b.number, 10) || 0) - (parseInt(a.number, 10) || 0)),
         history: (s.history || []).map((h) => ({ ...h, protocol: proto(h.protocolId) })).sort((a, b) => b.version - a.version),
-        protocols: protocols.filter((p) => p.status !== 'draft')
+        protocols: protocols.filter((p) => p.status !== 'draft' && A.domain.protocolKind(p) === 'internal')
       };
     },
 

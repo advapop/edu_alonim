@@ -12,7 +12,9 @@
   const PS = A.domain.PROTOCOL_STATUS;
 
   const datePill = (iso) => '<span class="date-pill"><strong class="num">' + F.parse(iso).getDate() + '</strong><span>' + esc(F.monthShort(iso)) + '</span></span>';
-  const protocolBadge = (p) => (p ? UI.badge(PS[p.status].label, PS[p.status].tone) : '');
+  const protocolBadge = (p) => { if (!p) return ''; const st = A.domain.protocolStatus(p); return UI.badge(st.label, st.tone); };
+  /* שני מסמכי הפרוטוקול של ישיבה – פנימי ולפרסום */
+  const docChips = (m) => '<span class="doc-chips">' + A.pages.protocolDocChip(m.protocol, 'internal') + A.pages.protocolDocChip(m.publicProtocol, 'public') + '</span>';
   const agendaBadge = (m) => (m.agendaPublishedAt
     ? UI.badge('סדר היום פורסם · ' + F.dayMonth(m.agendaPublishedAt), 'success')
     : UI.badge('סדר היום טרם פורסם', 'neutral'));
@@ -39,13 +41,10 @@
     const pastHtml = past.length
       ? '<div class="card"><div class="list">' + past.map((m) => {
           const discussed = m.agenda.filter((a) => a.status === 'discussed').length;
-          return '<a class="list-item" href="#/meetings/' + esc(m.id) + '">' + datePill(m.date) +
-            '<span class="list-main"><span class="list-title">' + esc(m.title) + '</span><span class="list-meta">' +
+          return '<div class="list-item meeting-docs">' + datePill(m.date) +
+            '<span class="list-main"><a class="list-title link" href="#/meetings/' + esc(m.id) + '">' + esc(m.title) + '</a><span class="list-meta">' +
               '<span>' + discussed + ' נושאים נדונו</span><span class="sep"></span><span>' + F.plural(m.decisionsCount, 'החלטה אחת', 'החלטות').replace(/^0 החלטות$/, 'ללא החלטות') + '</span>' +
-              (m.protocol && m.protocol.openComments ? '<span class="sep"></span><span>' + m.protocol.openComments + ' הערות פתוחות</span>' : '') +
-            '</span></span>' +
-            (m.protocol ? protocolBadge(m.protocol) : (canManage ? UI.badge('טרם נוצר פרוטוקול', 'attention') : '')) +
-            icon('chevronLeft', 'icon-sm muted') + '</a>';
+            '</span></span>' + docChips(m) + '</div>';
         }).join('') + '</div></div>'
       : '<div class="card">' + UI.empty('calendar', 'עדיין לא התקיימו ישיבות') + '</div>';
 
@@ -118,14 +117,17 @@
   function protocolCard(m, canProto) {
     let body;
     if (m.protocol) {
-      const p = m.protocol;
-      body = '<div class="proto-summary"><span class="card-icon">' + icon('file') + '</span><div><strong>' + esc(p.title) + '</strong>' +
-        '<div class="list-meta">' + protocolBadge(p) +
-          (p.status === 'comments' ? '<span>' + p.openComments + ' הערות פתוחות · עד ' + esc(F.dayMonth(p.commentsUntil)) + '</span>' : '') + '</div></div></div>' +
-        '<a class="btn btn-secondary btn-block" href="#/protocols/' + esc(p.id) + '">' + (canProto && p.status !== 'published' ? 'לעריכת הפרוטוקול' : 'לצפייה בפרוטוקול') + icon('chevronLeft', 'icon-sm') + '</a>';
+      /* שני מסמכים נפרדים לישיבה: פנימי מורחב, ולפרסום בקהילה */
+      const p = m.protocol, pub = m.publicProtocol;
+      body = '<div class="doc-stack">' +
+        A.pages.protocolDocChip(p, 'internal') +
+        (pub ? A.pages.protocolDocChip(pub, 'public')
+          : canProto ? '<button class="doc-chip kind-public is-empty is-action" data-act="make-public">' + icon('plus', 'icon-sm') + '<span class="doc-kind">לפרסום</span><span>יצירת גרסה לפרסום מתוך הפרוטוקול הפנימי</span></button>'
+          : A.pages.protocolDocChip(null, 'public', 'עדיין לא הוכנה')) +
+        '</div><p class="help" style="margin-top:10px">כל מסמך נערך, מאושר ומיוצא בנפרד. שינוי באחד לא משנה את השני.</p>';
     } else if (canProto && m.phase !== 'upcoming') {
-      body = '<p class="help">הטיוטה תורכב מהנקודות שרשמת לכל נושא. נושאים שסומנו "לא נדון" יופיעו בסעיף נפרד. אפשר לערוך את הטיוטה לפני שפותחים אותה להערות.</p>' +
-        '<button class="btn btn-primary btn-block" data-act="draft">' + icon('file') + 'יצירת טיוטת פרוטוקול</button>' +
+      body = '<p class="help">קודם כותבים את <strong>הפרוטוקול הפנימי</strong>. הטיוטה תורכב מהנקודות שרשמת לכל נושא. אחר כך אפשר ליצור ממנו גרסה נפרדת לפרסום בקהילה.</p>' +
+        '<button class="btn btn-primary btn-block" data-act="draft">' + icon('file') + 'יצירת טיוטת פרוטוקול פנימי</button>' +
         '<div class="soon-block"><button class="btn btn-secondary btn-block" type="button" disabled aria-describedby="aiNote">' + icon('download') + 'העלאת תמלול (Word)</button>' +
         '<p class="help" id="aiNote">יתווסף בשלב יכולות ה-AI, אחרי בדיקת אבטחה ופרטיות. התמלול יימחק לאחר אישור הפרוטוקול.</p></div>';
     } else if (m.phase === 'upcoming') {
@@ -133,7 +135,7 @@
     } else {
       body = '<p class="muted">הפרוטוקול בהכנה, ויוצג כאן כשייפתח להערות.</p>';
     }
-    return '<article class="card">' + UI.cardHead({ icon: 'file', title: 'פרוטוקול' }) + body + '</article>';
+    return '<article class="card">' + UI.cardHead({ icon: 'file', title: 'פרוטוקולים' }) + body + '</article>';
   }
 
   function decisionsCard(m, canManage) {
@@ -218,6 +220,15 @@
           if (!ok) return;
           try { await M.publishAgenda(m.id); UI.toast('סדר היום פורסם לחברי הוועדה'); A.core.router.refresh(); }
           catch (err) { UI.toast(err.message, 'error'); }
+          break;
+        }
+        case 'make-public': {
+          act.disabled = true;
+          try {
+            const c = await A.services.protocols.createPublicCopy(m.protocol.id);
+            UI.toast('נוצרה גרסה לפרסום. מכאן היא נערכת בנפרד');
+            location.hash = '#/protocols/' + c.id;
+          } catch (err) { act.disabled = false; UI.toast(err.message, 'error'); }
           break;
         }
         case 'draft': {

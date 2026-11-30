@@ -16,31 +16,75 @@
     accepted: { label: 'התקבלה', tone: 'success' },
     rejected: { label: 'לא התקבלה', tone: 'neutral' }
   };
-  const STEPS = [{ id: 'draft', label: 'טיוטה' }, { id: 'comments', label: 'פתוח להערות' }, { id: 'published', label: 'אושר ופורסם' }];
+  /* שלבים לכל סוג מסמך (סטטוס עצמאי לכל אחד) */
+  const STEPS = {
+    internal: [{ id: 'draft', label: 'טיוטה' }, { id: 'comments', label: 'בבדיקה' }, { id: 'published', label: 'מאושר' }],
+    public: [{ id: 'draft', label: 'טיוטה' }, { id: 'comments', label: 'בבדיקה' }, { id: 'approved', label: 'מאושר' }, { id: 'published', label: 'פורסם' }]
+  };
+  const KIND = A.domain.PROTOCOL_KIND;
   /* "סעיף" מדומה להערות על הפרוטוקול כולו */
   const GENERAL = { id: 'general', heading: 'הפרוטוקול כולו' };
 
-  function stepper(status) {
-    const cur = STEPS.findIndex((s) => s.id === (status === 'archived' ? 'published' : status));
-    return '<ol class="stepper" aria-label="מצב הפרוטוקול">' + STEPS.map((s, i) =>
-      '<li class="' + (i < cur || status === 'published' ? 'is-done' : i === cur ? 'is-current' : '') + '"' + (i === cur ? ' aria-current="step"' : '') + '>' +
-        '<span class="step-dot">' + (i < cur || status === 'published' ? icon('check', 'icon-sm') : (i + 1)) + '</span><span>' + esc(s.label) + '</span></li>').join('') + '</ol>';
+  function stepper(p) {
+    const steps = STEPS[p.kind];
+    const done = p.status === 'published';
+    const cur = steps.findIndex((s) => s.id === p.status);
+    return '<ol class="stepper" aria-label="מצב המסמך">' + steps.map((s, i) =>
+      '<li class="' + (i < cur || done ? 'is-done' : i === cur ? 'is-current' : '') + '"' + (i === cur ? ' aria-current="step"' : '') + '>' +
+        '<span class="step-dot">' + (i < cur || done ? icon('check', 'icon-sm') : (i + 1)) + '</span><span>' + esc(s.label) + '</span></li>').join('') + '</ol>';
+  }
+
+  /* פס צבעוני שמבחין בבירור בין פנימי לציבורי, עם קישור למסמך השני של אותה ישיבה */
+  function kindBar(p, isChair) {
+    const k = KIND[p.kind];
+    let link = '';
+    if (p.sibling) link = '<a class="btn btn-ghost btn-sm" href="#/protocols/' + esc(p.sibling.id) + '">' + icon('file', 'icon-sm') + (p.sibling.kind === 'public' ? 'לגרסה לפרסום' : 'לפרוטוקול הפנימי') + '</a>';
+    else if (p.kind === 'internal' && isChair && !p.siblingHidden) link = '<button class="btn btn-secondary btn-sm" data-act="make-public">' + icon('plus', 'icon-sm') + 'יצירת גרסה לפרסום בקהילה</button>';
+    return '<div class="kind-bar ' + k.cls + '"><span class="kind-tag">' + icon(p.kind === 'public' ? 'users' : 'shield', 'icon-sm') + esc(k.label) + '</span>' +
+      '<span class="kind-note">' + esc(k.note) + '</span>' + link + '</div>';
   }
 
   function banner(p, isChair) {
     const open = p.comments.filter((c) => c.status === 'open').length;
+    const doc = p.kind === 'public' ? 'הגרסה לפרסום' : 'הפרוטוקול';
     let text;
-    if (p.status === 'draft') text = 'הטיוטה גלויה לך בלבד. כשהיא מוכנה, פתחי אותה להערות חברי הוועדה. טיפ: שורה שמתחילה ב"- " תוצג כתבליט, ושורה קצרה שמסתיימת בנקודתיים תוצג ככותרת משנה.';
+    if (p.archived) text = 'המסמך בארכיון (שנת פעילות שהסתיימה). הקישור בין שני המסמכים של הישיבה נשמר.';
+    else if (p.status === 'draft') text = 'הטיוטה גלויה לך בלבד. כשהיא מוכנה, שלחי אותה לבדיקה. טיפ: שורה שמתחילה ב"- " תוצג כתבליט, ושורה קצרה שמסתיימת בנקודתיים תוצג ככותרת משנה.';
     else if (p.status === 'comments') text = isChair
-      ? 'פתוח להערות עד ' + F.dayMonth(p.commentsUntil) + ' (' + F.inDays(p.commentsUntil) + ') · ' + open + ' הערות ממתינות לטיפולך. רק את עורכת את הנוסח ומחליטה אם לקבל הצעה.'
-      : 'אפשר להעיר על הפרוטוקול בתחתית העמוד עד ' + F.dayMonth(p.commentsUntil) + ' (' + F.inDays(p.commentsUntil) + '). רק היו״ר ומנהלי המערכת עורכים את הנוסח.';
-    else text = 'אושר ופורסם ב-' + F.date(p.publishedAt) + '. הפרוטוקול גלוי לכל חברי הוועדה.';
+      ? doc + ' בבדיקה עד ' + F.dayMonth(p.commentsUntil) + ' (' + F.inDays(p.commentsUntil) + ') · ' + open + ' הערות ממתינות לטיפולך. רק את עורכת את הנוסח.'
+      : 'אפשר להעיר בתחתית העמוד עד ' + F.dayMonth(p.commentsUntil) + ' (' + F.inDays(p.commentsUntil) + '). רק היו״ר ומנהלי המערכת עורכים את הנוסח.';
+    else if (p.status === 'approved') text = 'הגרסה לפרסום אושרה. היא תוצג כ"פורסמה" רק אחרי לחיצה מפורשת על "פרסום בקהילה". אחרי הפרסום מורידים קובץ Word ומפיצים לקהילה.';
+    else text = p.kind === 'public'
+      ? 'פורסם בקהילה ב-' + F.date(p.publishedAt) + '. להפצה: "ייצוא ל-Word".'
+      : 'הפרוטוקול הפנימי אושר ב-' + F.date(p.publishedAt) + '. הוא גלוי לחברי הוועדה בלבד.';
     return '<div class="banner banner-' + p.status + '">' + icon(p.status === 'published' ? 'checkCircle' : 'info') + '<p>' + esc(text) + '</p></div>';
+  }
+
+  function versionsCard(p, isChair) {
+    if (!p.versions.length && !isChair) return '';
+    return '<article class="card">' + UI.cardHead({ icon: 'clock', title: 'גרסאות ושינויים', subtitle: F.plural(p.versions.length, 'גרסה שמורה אחת', 'גרסאות שמורות') }) +
+      (p.versions.length ? '<ol class="version-list">' + p.versions.slice(0, 8).map((v, i) =>
+        '<li><div class="list-main"><span class="list-title" style="white-space:normal">' + esc(v.label) + '</span>' +
+        '<span class="list-meta"><span class="num">' + esc(F.dateShort(v.at.slice(0, 10)) + ' ' + v.at.slice(11, 16)) + '</span>' + (v.byName ? '<span class="sep"></span><span>' + esc(v.byName) + '</span>' : '') + '</span></div>' +
+        '<button type="button" class="btn btn-ghost btn-sm" data-version="' + i + '">צפייה</button></li>').join('') + '</ol>' : '<p class="muted">עדיין אין גרסאות שמורות.</p>') +
+      (isChair && (p.status === 'draft' || p.status === 'comments') ? '<button class="btn btn-ghost" data-act="save-version" style="margin-top:10px">' + icon('archive', 'icon-sm') + 'שמירת גרסה עכשיו</button>' : '') +
+    '</article>';
+  }
+
+  function showVersion(v) {
+    UI.modal({
+      title: 'גרסה: ' + v.label, wide: true,
+      body: '<p class="help">' + esc(F.date(v.at.slice(0, 10)) + ', ' + v.at.slice(11, 16)) + (v.byName ? ' · ' + esc(v.byName) : '') + '</p>' +
+        '<p><strong>שותפים:</strong> ' + esc(v.attendees || '—') + '<br><strong>נעדרו:</strong> ' + esc(v.absentees || '—') + '</p>' +
+        v.sections.map((s, i) => '<h3 class="sub-title">' + (i + 1) + '. ' + esc(s.heading) + '</h3><div class="proto-body">' + UI.richText(s.body) + '</div>' +
+          (s.decision ? '<div class="proto-decision"><strong>הצעה והחלטה</strong>' + UI.richText(s.decision) + '</div>' : '')).join(''),
+      footer: '<button type="button" class="btn btn-secondary" data-close>סגירה</button>'
+    });
   }
 
   function commentHtml(c, p, isChair) {
     const st = COMMENT_STATUS[c.status];
-    const canHandle = isChair && (p.status === 'comments' || p.status === 'published');
+    const canHandle = isChair && !p.archived && ['comments', 'approved', 'published'].includes(p.status);
     return '<li class="s-comment is-' + c.status + '" data-cid="' + esc(c.id) + '">' + UI.avatar(c.userName, true) +
       '<div class="comment-body"><div class="comment-head"><strong>' + esc(c.userName) + '</strong><span class="muted">' + esc(c.userTitle) + ' · ' + esc(c.when) + '</span>' + UI.badge(st.label, st.tone) + '</div>' +
       '<p>' + esc(c.text) + '</p>' +
@@ -53,7 +97,7 @@
 
   /* הערות: טופס אחד בתחתית הפרוטוקול ("general"), פתוח להערות וגם אחרי פרסום.
      הערות ישנות שנכתבו לנושא מסוים ממשיכות להופיע מתחת לנושא. */
-  const commentsOpen = (p) => p.status === 'comments' || p.status === 'published';
+  const commentsOpen = (p) => !p.archived && ['comments', 'approved', 'published'].includes(p.status);
   function sectionCommentsHtml(s, p, isChair) {
     const list = p.comments.filter((c) => c.sectionId === s.id);
     const gen = s.id === 'general';
@@ -158,23 +202,28 @@
       return;
     }
     const isChair = session.can('protocol.edit');
-    const editable = isChair && (p.status === 'draft' || p.status === 'comments');
+    const editable = isChair && !p.archived && (p.status === 'draft' || p.status === 'comments');
     const counts = { open: 0, accepted: 0, rejected: 0 };
     p.comments.forEach((c) => { counts[c.status]++; });
     document.title = p.title + ' · ועדת החינוך – קיבוץ אלונים';
+    const st = A.domain.protocolStatus(p);
+    const pub = p.kind === 'public';
+    const can = isChair && !p.archived;
 
     el.innerHTML = '<div class="page">' +
       '<a class="back-link" href="#/meetings/' + esc(p.meetingId) + '">' + icon('chevronRight', 'icon-sm') + 'לדף הישיבה</a>' +
       '<header class="page-head"><div>' +
-        '<div class="decision-meta">' + UI.badge(PS[p.status].label, PS[p.status].tone) + (p.meeting ? '<span>ישיבה מ-' + esc(F.date(p.meeting.date)) + '</span>' : '') + '</div>' +
+        '<div class="decision-meta"><span class="kind-chip ' + KIND[p.kind].cls + '">' + esc(KIND[p.kind].short) + '</span>' + UI.badge(st.label, st.tone) +
+          (p.archived ? UI.badge('בארכיון', 'neutral') : '') + (p.meeting ? '<span>ישיבה מ-' + esc(F.date(p.meeting.date)) + '</span>' : '') + '</div>' +
         '<h1 class="page-title">' + esc(p.title) + '</h1>' +
       '</div><div class="page-actions">' +
-        (isChair && p.status === 'draft' ? '<button class="btn btn-primary" data-act="open-comments">' + icon('send') + 'פתיחה להערות הנציגים</button>' : '') +
-        (isChair && (p.status === 'draft' || p.status === 'comments') ? '<button class="btn ' + (p.status === 'comments' ? 'btn-primary' : 'btn-secondary') + '" data-act="publish">' + icon('checkCircle') + 'מאושר לפרסום</button>' : '') +
-        (isChair && p.status === 'published' ? '<button class="btn btn-secondary" data-act="reopen">' + icon('message') + 'פתיחה מחדש להערות</button>' : '') +
+        (can && p.status === 'draft' ? '<button class="btn btn-primary" data-act="open-comments">' + icon('send') + 'שליחה לבדיקה</button>' : '') +
+        (can && (p.status === 'draft' || p.status === 'comments') ? '<button class="btn ' + (p.status === 'comments' ? 'btn-primary' : 'btn-secondary') + '" data-act="approve">' + icon('checkCircle') + (pub ? 'אישור הגרסה לפרסום' : 'אישור הפרוטוקול') + '</button>' : '') +
+        (can && pub && p.status === 'approved' ? '<button class="btn btn-primary" data-act="publish-public">' + icon('send') + 'פרסום בקהילה</button>' : '') +
+        (can && (p.status === 'published' || p.status === 'approved') ? '<button class="btn btn-secondary" data-act="reopen">' + icon('message') + 'פתיחה מחדש לבדיקה</button>' : '') +
         '<button class="btn btn-secondary" data-act="export">' + icon('download') + 'ייצוא ל-Word</button>' +
       '</div></header>' +
-      stepper(p.status) + banner(p, isChair) +
+      kindBar(p, isChair) + stepper(p) + banner(p, isChair) +
       '<div class="detail-grid">' +
         '<div class="detail-main">' + headHtml(p, editable) +
           '<h2 class="section-title proto-topics-title">נושאים לדיון</h2>' +
@@ -191,12 +240,13 @@
             : '') +
         '</div>' +
         '<aside class="detail-side">' +
-          '<article class="card">' + UI.cardHead({ icon: 'scale', title: 'החלטות שהתקבלו' }) +
+          (pub ? '' : '<article class="card">' + UI.cardHead({ icon: 'scale', title: 'החלטות שהתקבלו' }) +
             (p.decisions.length
               ? '<ul class="plain-list">' + p.decisions.map((d) => '<li><span class="id-tag ltr num">' + esc(d.number) + '</span><a class="link" href="#/decisions/' + esc(d.id) + '">' + esc(d.title) + '</a></li>').join('') + '</ul>'
               : '<p class="muted">לא קושרו החלטות לפרוטוקול זה.</p>') +
-            (isChair ? '<button class="btn btn-ghost" data-act="new-decision" style="margin-top:12px">' + icon('plus', 'icon-sm') + 'רישום החלטה מפרוטוקול זה</button>' : '') +
-          '</article>' +
+            (can ? '<button class="btn btn-ghost" data-act="new-decision" style="margin-top:12px">' + icon('plus', 'icon-sm') + 'רישום החלטה מפרוטוקול זה</button>' : '') +
+          '</article>') +
+          versionsCard(p, isChair) +
           (p.status !== 'draft'
             ? '<article class="card">' + UI.cardHead({ icon: 'message', title: 'הערות הנציגים' }) +
                 '<div class="mini-stats"><div><strong class="num">' + counts.open + '</strong><span>ממתינות</span></div><div><strong class="num">' + counts.accepted + '</strong><span>התקבלו</span></div><div><strong class="num">' + counts.rejected + '</strong><span>לא התקבלו</span></div></div>' +
@@ -287,6 +337,8 @@
         art.querySelector('[data-comment-open]').hidden = false;
         return;
       }
+      const vbtn = e.target.closest('[data-version]');
+      if (vbtn) { showVersion(p.versions[Number(vbtn.dataset.version)]); return; }
       const handle = e.target.closest('[data-handle]');
       if (art && handle) {
         try {
@@ -312,7 +364,8 @@
           try {
             /* קובץ Word אמיתי לפי תבנית הפרוטוקול של הוועדה */
             const full = await P.get(p.id);
-            UI.download(full.title.replace(/[\\/:*?"<>|]/g, '-') + '.docx', A.ui.docx.protocolDocx(full, P.metaLine(full)),
+            const suffix = full.kind === 'public' ? '' : ' (פנימי)';
+            UI.download(full.title.replace(/[\\/:*?"<>|]/g, '-') + suffix + '.docx', A.ui.docx.protocolDocx(full, P.metaLine(full)),
               'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
             UI.toast('קובץ ה-Word ירד');
           } catch (err) { console.error(err); UI.toast('לא ניתן היה ליצור את קובץ ה-Word', 'error'); }
@@ -325,19 +378,39 @@
           break;
         case 'open-comments': openCommentsDialog(p, flushAll, false); break;
         case 'reopen': openCommentsDialog(p, flushAll, true); break;
-        case 'publish': {
+        case 'approve': {
           const open = p.comments.filter((c) => c.status === 'open').length;
           const ok = await UI.confirm({
-            title: 'מאושר לפרסום',
-            text: (p.status === 'draft' ? 'הפרוטוקול יפורסם בלי סבב הערות של הנציגים. ' : '') +
-              (open ? 'שימי לב: ' + open + ' הערות עדיין ממתינות לטיפול. ' : '') + 'לאחר הפרסום לא ניתן לערוך את הנוסח, והפרוטוקול יהיה גלוי לכל חברי הוועדה. היסטוריית ההערות תישמר.',
-            confirmLabel: 'מאושר לפרסום'
+            title: pub ? 'אישור הגרסה לפרסום' : 'אישור הפרוטוקול הפנימי',
+            text: (p.status === 'draft' ? 'המסמך יאושר בלי סבב בדיקה של הנציגים. ' : '') +
+              (open ? 'שימי לב: ' + open + ' הערות עדיין ממתינות לטיפול. ' : '') +
+              (pub ? 'אחרי האישור לא ניתן לערוך. הפרסום בקהילה הוא שלב נפרד, בכפתור "פרסום בקהילה".'
+                : 'אחרי האישור לא ניתן לערוך את הנוסח. הגרסה לפרסום, אם קיימת, לא תשתנה.'),
+            confirmLabel: 'אישור'
           });
           if (!ok) return;
-          try { await flushAll(); await P.publish(p.id); UI.toast('הפרוטוקול אושר ופורסם'); A.core.router.refresh(); }
+          try { await flushAll(); await P.approve(p.id); UI.toast(pub ? 'הגרסה לפרסום אושרה' : 'הפרוטוקול הפנימי אושר'); A.core.router.refresh(); }
           catch (err) { UI.toast(err.message, 'error'); }
           break;
         }
+        case 'publish-public': {
+          const ok = await UI.confirm({ title: 'פרסום בקהילה', text: 'לסמן את הגרסה כ"פורסמה"? כדאי לעבור עליה פעם אחרונה: בלי מידע אישי, רגיש או פרטים שהוחלט לא לפרסם. אחר כך מורידים קובץ Word ומפיצים.', confirmLabel: 'פרסום' });
+          if (!ok) return;
+          try { await P.publishPublic(p.id); UI.toast('פורסם. אפשר להוריד את קובץ ה-Word להפצה'); A.core.router.refresh(); }
+          catch (err) { UI.toast(err.message, 'error'); }
+          break;
+        }
+        case 'make-public': {
+          const ok = await UI.confirm({ title: 'יצירת גרסה לפרסום בקהילה', text: 'ייווצר עותק נפרד של הפרוטוקול, לעריכה עצמאית לקראת פרסום. שינויים בפרוטוקול הפנימי לא יעדכנו אותו, וגם לא להפך. בעותק כדאי להסיר מידע אישי ורגיש ולנסח בתמציתיות.', confirmLabel: 'יצירת עותק' });
+          if (!ok) return;
+          try { await flushAll(); const c = await P.createPublicCopy(p.id); UI.toast('נוצרה גרסה לפרסום'); location.hash = '#/protocols/' + c.id; }
+          catch (err) { UI.toast(err.message, 'error'); }
+          break;
+        }
+        case 'save-version':
+          try { await flushAll(); await P.saveVersion(p.id, 'גרסה נשמרה ידנית'); UI.toast('הגרסה נשמרה'); A.core.router.refresh(); }
+          catch (err) { UI.toast(err.message, 'error'); }
+          break;
       }
     });
 
@@ -363,14 +436,14 @@
     const d = F.parse(A.config.demoToday); d.setDate(d.getDate() + 5);
     const def = A.services.support.isoDate(d);
     const md = UI.modal({
-      title: reopen ? 'פתיחה מחדש להערות הנציגים' : 'פתיחה להערות הנציגים',
+      title: reopen ? 'פתיחה מחדש לבדיקה' : 'שליחה לבדיקה והערות',
       body: '<form class="form" id="openCommentsForm" novalidate>' +
-        '<p class="confirm-text">' + (reopen ? 'הפרוטוקול יחזור למצב "פתוח להערות", ותוכלי שוב לערוך אותו. ' : '') +
-          'הנציגים יוכלו לקרוא את הפרוטוקול ולהעיר על הפרוטוקול כולו או על כל נושא. הם יקבלו עדכון פנימי במערכת. בסוף לוחצים "מאושר לפרסום".</p>' +
+        '<p class="confirm-text">' + (reopen ? 'המסמך יחזור למצב "בבדיקה", ותוכלי שוב לערוך אותו. ' : '') +
+          'חברי הוועדה יוכלו לקרוא את המסמך ולהעיר עליו. הם יקבלו עדכון פנימי במערכת. בסוף לוחצים "אישור".</p>' +
         '<div class="field" data-field="until"><label class="field-label" for="cUntil">אפשר להעיר עד<span class="req" aria-hidden="true">*</span></label>' +
         '<input class="input" type="date" id="cUntil" name="until" min="' + esc(A.config.demoToday) + '" value="' + esc(def) + '"></div>' +
         '<p class="help">אפשר להמשיך לערוך את הנוסח גם בזמן שהטיוטה פתוחה להערות.</p></form>',
-      footer: '<button type="submit" form="openCommentsForm" class="btn btn-primary">' + icon('send') + 'פתיחה להערות</button><button type="button" class="btn btn-secondary" data-close>ביטול</button>'
+      footer: '<button type="submit" form="openCommentsForm" class="btn btn-primary">' + icon('send') + 'שליחה לבדיקה</button><button type="button" class="btn btn-secondary" data-close>ביטול</button>'
     });
     md.el.querySelector('form').addEventListener('submit', async (e) => {
       e.preventDefault();
@@ -379,7 +452,7 @@
         await flushAll();
         if (reopen) await P.reopenForComments(p.id, until); else await P.openForComments(p.id, until);
         md.close();
-        UI.toast('הפרוטוקול נפתח להערות עד ' + F.dayMonth(until));
+        UI.toast('נשלח לבדיקה והערות עד ' + F.dayMonth(until));
         A.core.router.refresh();
       } catch (err) {
         const f = md.el.querySelector('[data-field="until"]');
@@ -390,23 +463,40 @@
   }
 
   /* ============ רשימת פרוטוקולים (מרכז ידע) ============ */
+  /* קישור למסמך אחד של ישיבה (פנימי / לפרסום), עם הבחנה חזותית ברורה */
+  function docChip(p, kind, emptyText) {
+    const k = KIND[kind];
+    if (!p) return '<span class="doc-chip ' + k.cls + ' is-empty">' + icon('file', 'icon-sm') + '<span class="doc-kind">' + esc(k.short) + '</span><span class="muted">' + esc(emptyText || 'עדיין לא נוצר') + '</span></span>';
+    const st = A.domain.protocolStatus(p);
+    return '<a class="doc-chip ' + k.cls + '" href="#/protocols/' + esc(p.id) + '">' + icon(kind === 'public' ? 'users' : 'shield', 'icon-sm') +
+      '<span class="doc-kind">' + esc(k.short) + '</span>' + UI.badge(st.label, st.tone) +
+      (p.openComments ? '<span class="muted">' + p.openComments + ' הערות</span>' : '') + '</a>';
+  }
+
+  /* שורת ישיבה עם שני המסמכים שלה */
+  function meetingRow(g) {
+    const m = g.meeting;
+    const title = m ? m.title : (g.internal || g.public).title;
+    return '<div class="list-item meeting-docs">' +
+      (m ? '<span class="date-pill"><strong class="num">' + F.parse(m.date).getDate() + '</strong><span>' + esc(F.monthShort(m.date)) + '</span></span>' : '') +
+      '<span class="list-main"><a class="list-title link" href="#/meetings/' + esc(m ? m.id : '') + '">' + esc(title) + '</a>' +
+        '<span class="list-meta">' + (g.internal ? '<span>' + esc(g.internal.title) + '</span><span class="sep"></span><span>' + (g.internal.decisionsCount ? F.plural(g.internal.decisionsCount, 'החלטה אחת', 'החלטות') : 'ללא החלטות') + '</span>' : '') + '</span></span>' +
+      '<span class="doc-chips">' + docChip(g.internal, 'internal') + docChip(g.public, 'public') + '</span></div>';
+  }
+
   async function renderList(el) {
-    const list = await P.list();
+    const groups = await P.byMeeting(false);
     el.innerHTML = '<div class="page">' +
       '<header class="page-head"><div><p class="eyebrow">מרכז ידע</p><h1 class="page-title">פרוטוקולים</h1>' +
-        '<p class="page-sub">פרוטוקולים של שנת הפעילות ' + esc(A.config.workYear.label) + '. בסוף השנה הם יועברו לארכיון, והקישורים מההחלטות יישמרו.</p></div></header>' +
-      (list.length
-        ? '<div class="card"><div class="list">' + list.map((p) =>
-            '<a class="list-item" href="#/protocols/' + esc(p.id) + '">' +
-              (p.meeting ? '<span class="date-pill"><strong class="num">' + F.parse(p.meeting.date).getDate() + '</strong><span>' + esc(F.monthShort(p.meeting.date)) + '</span></span>' : '') +
-              '<span class="list-main"><span class="list-title">' + esc(p.title) + '</span><span class="list-meta">' +
-                '<span>' + (p.decisionsCount ? F.plural(p.decisionsCount, 'החלטה אחת', 'החלטות') : 'ללא החלטות') + '</span>' +
-                (p.status === 'comments' ? '<span class="sep"></span><span>' + p.openComments + ' הערות ממתינות · עד ' + esc(F.dayMonth(p.commentsUntil)) + '</span>' : '') +
-                (p.publishedAt ? '<span class="sep"></span><span>פורסם ' + esc(F.dateShort(p.publishedAt)) + '</span>' : '') +
-              '</span></span>' + UI.badge(PS[p.status].label, PS[p.status].tone) + icon('chevronLeft', 'icon-sm muted') + '</a>').join('') + '</div></div>'
+        '<p class="page-sub">לכל ישיבה שני מסמכים נפרדים: <strong>פרוטוקול פנימי</strong> לוועדה, ו<strong>גרסה לפרסום בקהילה</strong>. בסוף שנת הפעילות הם עוברים יחד לארכיון.</p></div></header>' +
+      (groups.length
+        ? '<div class="card"><div class="list">' + groups.map(meetingRow).join('') + '</div></div>'
         : '<div class="card">' + UI.empty('file', 'אין עדיין פרוטוקולים') + '</div>') +
     '</div>';
   }
+
+  A.pages.protocolDocChip = docChip;
+  A.pages.protocolMeetingRow = meetingRow;
 
   A.pages.protocolDetail = { title: 'פרוטוקול', render: renderProtocol };
   A.pages.protocolsList = { title: 'פרוטוקולים', render: renderList };

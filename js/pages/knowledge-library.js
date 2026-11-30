@@ -259,31 +259,53 @@
   }
 
   /* ============ Archive ============ */
+  /* ארכיון לפי שנת פעילות (ספטמבר–אוגוסט). כל ישיבה מוצגת עם שני המסמכים שלה. */
   async function renderArchive(el) {
-    const all = await A.services.protocols.list();
-    const archived = all.filter((p) => p.status === 'archived');
-    const byYear = {};
-    archived.forEach((p) => { const y = p.meeting ? p.meeting.date.slice(0, 4) : '—'; (byYear[y] = byYear[y] || []).push(p); });
+    const PR = A.services.protocols;
+    const [archived, current] = await Promise.all([PR.byMeeting(true), PR.byMeeting(false)]);
     const canManage = session.can('protocol.edit');
+    const byYear = {};
+    archived.forEach((g) => { (byYear[g.workYear || '—'] = byYear[g.workYear || '—'] || []).push(g); });
+    /* שנים שהסתיימו ועדיין לא הועברו (סוף שנה = 31 באוגוסט) */
+    const today = A.config.demoToday;
+    const yearEnded = (wy) => { const end = String(wy).split('–')[1]; return end && (end + '-08-31') < today; };
+    const ready = [...new Set(current.map((g) => g.workYear).filter((wy) => wy && yearEnded(wy)))].sort();
+    const thisYear = PR.workYearOf(today);
+
+    const action = canManage
+      ? '<div class="archive-action">' +
+          (ready.length
+            ? UI.selectField('archYear', 'שנת פעילות להעברה', null, ready.map((y) => ({ value: y, label: y })), ready[0], true) +
+              '<button class="btn btn-secondary" type="button" data-archive>' + icon('archive') + 'העברת שנת הפעילות לארכיון</button>'
+            : '<button class="btn btn-secondary" type="button" disabled aria-describedby="archNote">' + icon('archive') + 'העברת שנת הפעילות לארכיון</button>' +
+              '<span class="help" id="archNote">שנת הפעילות הנוכחית (' + esc(thisYear) + ') תוכל לעבור לארכיון בסיומה, אחרי 31 באוגוסט.</span>') +
+        '</div>'
+      : '';
 
     el.innerHTML = '<div class="page">' +
       '<header class="page-head"><div><p class="eyebrow">מרכז ידע</p><h1 class="page-title">ארכיון</h1>' +
-        '<p class="page-sub">פרוטוקולים משנים שהסתיימו. ההחלטות נשארות במאגר המרכזי, והקישורים מהן לפרוטוקולים ממשיכים לעבוד.</p></div></header>' +
+        '<p class="page-sub">פרוטוקולים משנות פעילות שהסתיימו – לכל ישיבה הפרוטוקול הפנימי והגרסה לפרסום, מקושרים זה לזה. ההחלטות נשארות במאגר המרכזי.</p></div></header>' +
       (archived.length
-        ? Object.keys(byYear).sort().reverse().map((y) => '<section class="page-section"><h2 class="section-title">' + esc(y) + '</h2><div class="card"><div class="list">' +
-            byYear[y].map((p) => '<a class="list-item" href="#/protocols/' + esc(p.id) + '"><span class="list-main"><span class="list-title">' + esc(p.title) + '</span>' +
-              '<span class="list-meta">' + (p.decisionsCount ? p.decisionsCount + ' החלטות' : 'ללא החלטות') + '</span></span>' + icon('chevronLeft', 'icon-sm muted') + '</a>').join('') +
-            '</div></div></section>').join('')
-        : '<article class="card archive-empty">' + UI.empty('archive', 'הארכיון עדיין ריק', 'המערכת התחילה לפעול בשנת 2026, בלי ייבוא של חומר משנים קודמות. בסיום שנת הפעילות הנוכחית (ספטמבר 2027) יועברו לכאן הפרוטוקולים שלה.') +
+        ? Object.keys(byYear).sort().reverse().map((y) => '<section class="page-section"><h2 class="section-title">שנת פעילות ' + esc(y) + '</h2><div class="card"><div class="list">' +
+            byYear[y].map(A.pages.protocolMeetingRow).join('') + '</div></div></section>').join('') + (canManage ? '<article class="card">' + action + '</article>' : '')
+        : '<article class="card archive-empty">' + UI.empty('archive', 'הארכיון עדיין ריק', 'בסיום כל שנת פעילות אפשר להעביר לכאן את כל הפרוטוקולים שלה – הפנימיים והגרסאות לפרסום – בלחיצה אחת.') +
             '<ul class="feature-list archive-points">' +
-              '<li>' + icon('check') + '<span>הפרוטוקולים של כל שנה שהסתיימה יוצגו כאן לפי שנה.</span></li>' +
+              '<li>' + icon('check') + '<span>הפרוטוקולים של כל שנה שהסתיימה יוצגו כאן לפי שנת פעילות.</span></li>' +
+              '<li>' + icon('check') + '<span>הקישור בין הפרוטוקול הפנימי לגרסה לפרסום של כל ישיבה נשמר.</span></li>' +
               '<li>' + icon('check') + '<span>ההחלטות לא עוברות לארכיון. הן נשארות במאגר ההחלטות, והקישור לפרוטוקול נשמר.</span></li>' +
-              '<li>' + icon('check') + '<span>מידע היסטורי משנים קודמות יתווסף רק באופן יזום, אחרי בדיקה ועדכון.</span></li>' +
-            '</ul>' +
-            (canManage ? '<div class="archive-action"><button class="btn btn-secondary" type="button" disabled aria-describedby="archNote">' + icon('archive') + 'העברת שנת הפעילות לארכיון</button>' +
-              '<span class="help" id="archNote">יתאפשר בסיום שנת הפעילות.</span></div>' : '') +
+            '</ul>' + action +
           '</article>') +
     '</div>';
+
+    const btn = el.querySelector('[data-archive]');
+    if (btn) btn.addEventListener('click', async () => {
+      const y = el.querySelector('#archYear').value;
+      const n = current.filter((g) => g.workYear === y).length;
+      const ok = await UI.confirm({ title: 'העברת שנת פעילות לארכיון', text: 'להעביר לארכיון את הפרוטוקולים של ' + F.plural(n, 'ישיבה אחת', 'ישיבות') + ' משנת הפעילות ' + y + '? המסמכים יישארו זמינים לצפייה ולהורדה, אבל לא לעריכה.', confirmLabel: 'העברה לארכיון' });
+      if (!ok) return;
+      try { const c = await PR.archiveYear(y); UI.toast(F.plural(c, 'מסמך אחד הועבר', 'מסמכים הועברו') + ' לארכיון'); A.core.router.refresh(); }
+      catch (err) { UI.toast(err.message, 'error'); }
+    });
   }
 
   A.pages.procedures = { title: 'נהלים והסדרים', render: renderProcedures };

@@ -82,7 +82,11 @@
     const K = T.kinds;
     const F = A.core.format;
     const number = p.number || '';
-    let body = T.header.replace('{{META}}', x(metaLine)).replace('{{NUMBER}}', x(number)) + (T.spacer || '');
+    /* פנימי: מסומן "לשימוש הוועדה בלבד". ציבורי: כותרת רגילה, להפצה בקהילה */
+    const internal = p.kind !== 'public';
+    const title = 'פרוטוקול ישיבת ועדת חינוך' + (internal ? ' – פנימי' : '');
+    const meta = metaLine + (internal ? ' · לשימוש הוועדה בלבד' : '');
+    let body = T.header.replace('{{TITLE}}', x(title)).replace('{{META}}', x(meta)).replace('{{NUMBER}}', x(number)) + (T.spacer || '');
     body += T.people.replace('{{ATTENDEES}}', x(p.attendees || '—')).replace('{{ABSENTEES}}', x(p.absentees || '—'));
     body += P(K.h2, 'נושאים לדיון');
     (p.sections || []).forEach((s, i) => {
@@ -103,7 +107,7 @@
         tasks.map((t) => T.tasks.rowTpl.replace('{{C0}}', x(t.task)).replace('{{C1}}', x(t.owner || '')).replace('{{C2}}', x(t.due ? F.dateShort(t.due) : ''))).join('') +
         T.tasks.suffix;
     }
-    body += (T.spacer || '') + P(K.footer, 'ועדת חינוך | קיבוץ אלונים' + (number ? ' · פרוטוקול ' + number : ''));
+    body += (T.spacer || '') + P(K.footer, 'ועדת חינוך | קיבוץ אלונים' + (number ? ' · פרוטוקול ' + (internal ? 'פנימי ' : '') + number : ''));
     const docXml = T.head + body + T.sectPr + '</w:body></w:document>';
 
     const enc = new TextEncoder();
