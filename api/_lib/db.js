@@ -46,6 +46,7 @@ function pgStore() {
       await q(`INSERT INTO auth (user_id, pw_hash, must_change, updated_at) VALUES ($1,$2,$3,now())
         ON CONFLICT (user_id) DO UPDATE SET pw_hash=EXCLUDED.pw_hash, must_change=EXCLUDED.must_change, updated_at=now()`, [userId, pwHash, mustChange]);
     },
+    async removeAuth(userId) { await init(); await q('DELETE FROM auth WHERE user_id=$1', [userId]); },
     async addSession(tokenHash, userId, expiresAt) { await init(); await q('INSERT INTO sessions (token_hash, user_id, expires_at) VALUES ($1,$2,$3)', [tokenHash, userId, expiresAt]); },
     async getSession(tokenHash) { await init(); const r = await q('SELECT user_id, expires_at FROM sessions WHERE token_hash=$1 AND expires_at > now()', [tokenHash]); return r[0] || null; },
     async removeSession(tokenHash) { await init(); await q('DELETE FROM sessions WHERE token_hash=$1', [tokenHash]); },
@@ -75,6 +76,7 @@ function fileStore(file) {
     async count(c) { return (await this.all(c)).length; },
     async getAuth(u) { const a = load().auth[u]; return a ? { user_id: u, pw_hash: a.h, must_change: a.m } : null; },
     async setAuth(u, h, m) { const d = load(); d.auth[u] = { h, m }; save(d); },
+    async removeAuth(u) { const d = load(); delete d.auth[u]; save(d); },
     async addSession(t, u, exp) { const d = load(); d.sessions[t] = { u, exp: exp.toISOString() }; save(d); },
     async getSession(t) { const s = load().sessions[t]; return s && s.exp > new Date().toISOString() ? { user_id: s.u, expires_at: s.exp } : null; },
     async removeSession(t) { const d = load(); delete d.sessions[t]; save(d); },

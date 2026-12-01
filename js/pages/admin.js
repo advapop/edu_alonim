@@ -20,14 +20,16 @@
   let userFilters = { q: '', status: '' };
   let auditFilters = { type: '', userId: '' };
 
-  const passwordLabel = (u) => (u.passwordStatus === 'reset_pending' ? 'אופסה ' + F.dateShort(u.passwordResetAt) + ' · ממתין לסיסמה חדשה'
+  const passwordLabel = (u) => (u.passwordStatus === 'shared' ? 'סיסמה משותפת'
+    : u.passwordStatus === 'reset_pending' ? 'אופסה ' + F.dateShort(u.passwordResetAt) + ' · ממתין לסיסמה חדשה'
     : u.passwordStatus === 'initial_pending' ? 'ממתין להגדרת סיסמה ראשונית' : 'מוגדרת');
 
   /* ============ Users ============ */
   async function renderUsers(box) {
     const meId = session.currentUser().id;
     box.innerHTML = '<div class="tab-head"><p class="muted">אין הרשמה עצמית ואין גישה ציבורית. משתמשים חדשים הם חברי ועדה. אפשר לתת הרשאת ניהול למשתמש נוסף, למשל מנהלת הקהילה, והוא יקבל את כל הרשאות היו״ר.</p>' +
-        '<button class="btn btn-primary" data-act="new-user">' + icon('plus') + 'משתמש חדש</button></div>' +
+        '<div class="btn-row">' + (A.config.mode === 'server' ? '<button class="btn btn-secondary" data-act="shared-pw">' + icon('shield') + 'סיסמה משותפת</button>' : '') +
+        '<button class="btn btn-primary" data-act="new-user">' + icon('plus') + 'משתמש חדש</button></div></div>' +
       '<section class="card toolbar"><div class="toolbar-grid toolbar-grid-2">' +
         '<div class="search-cell"><label class="sr-only" for="uq">חיפוש משתמש</label><span class="input-icon">' + icon('search') +
           '<input class="input" id="uq" type="search" autocomplete="off" placeholder="חיפוש לפי שם, שם משתמש או תפקיד…" value="' + esc(userFilters.q) + '"></span></div>' +
@@ -67,6 +69,7 @@
     box.addEventListener('change', (e) => { if (e.target.id === 'uStatus') { userFilters.status = e.target.value; update(); } });
     box.addEventListener('click', async (e) => {
       if (e.target.closest('[data-act="new-user"]')) return openUserEditor(null, update);
+      if (e.target.closest('[data-act="shared-pw"]')) return openSharedPassword(update);
       const row = e.target.closest('[data-id]');
       if (!row) return;
       const u = list.find((x) => x.id === row.dataset.id);
@@ -91,9 +94,55 @@
     await update();
   }
 
+  /* סיסמה משותפת לכל חברי הוועדה (כל מי שאינו יו״ר) */
+  async function openSharedPassword(onDone) {
+    let enabled = false;
+    try { enabled = (await U.shared.status()).enabled; } catch (e) { /* ignore */ }
+    const md = UI.modal({
+      title: 'סיסמה משותפת לחברי הוועדה',
+      body: '<form class="form" id="sharedForm" novalidate>' +
+        '<p class="confirm-text">הסיסמה תוגדר לכל המשתמשים חוץ ממך, וגם למשתמשים חדשים שתוסיפי. הם ייכנסו איתה ישירות, בלי לבחור סיסמה אישית.</p>' +
+        '<div class="form-note">' + icon('alert') + '<span>סיסמה קצרה ומשותפת קלה לניחוש. מי שיודע אותה ושם משתמש יכול להיכנס. כדי לצמצם את הסיכון, המערכת נועלת כניסה אחרי 5 ניסיונות כושלים. כדאי לשלוח אותה רק בהודעה פרטית.</span></div>' +
+        '<div class="field" data-field="pw"><label class="field-label" for="shPw">הסיסמה המשותפת</label><input class="input ltr-input" id="shPw" dir="ltr" autocomplete="off" minlength="4" maxlength="40"><span class="help">לפחות 4 תווים.</span></div>' +
+        (enabled ? '<p class="help">כרגע מוגדרת סיסמה משותפת. שמירה תחליף אותה לכולם.</p>' : '') +
+      '</form>',
+      footer: '<button type="submit" form="sharedForm" class="btn btn-primary">' + icon('check') + 'הגדרה לכולם</button>' +
+        (enabled ? '<button type="button" class="btn btn-ghost" data-clear>ביטול לחדשים</button>' : '') +
+        '<button type="button" class="btn btn-secondary" data-close>סגירה</button>'
+    });
+    const form = md.el.querySelector('form');
+    form.querySelector('#shPw').focus();
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const pw = form.querySelector('#shPw').value;
+      if (pw.length < 4) { UI.formErrors(form, { pw: 'הסיסמה צריכה להכיל לפחות 4 תווים' }); return; }
+      try { const r = await U.shared.set(pw); md.close(); UI.toast('הסיסמה המשותפת הוגדרה ל-' + F.plural(r.count, 'משתמש אחד', 'משתמשים')); onDone(); }
+      catch (err) { UI.toast(err.message, 'error'); }
+    });
+    const clear = md.el.querySelector('[data-clear]');
+    if (clear) clear.addEventListener('click', async () => {
+      try { await U.shared.clear(); md.close(); UI.toast('משתמשים חדשים יקבלו שוב סיסמה זמנית אישית. הקיימים נשארים עם הסיסמה המשותפת עד איפוס'); }
+      catch (err) { UI.toast(err.message, 'error'); }
+    });
+  }
+
   /* סיסמה זמנית – מוצגת פעם אחת בלבד, להעברה אישית לנציג */
   function showTempPassword(u, temp) {
     const site = location.origin;
+    if (temp && temp.shared) {
+      const msgS = 'שלום ' + u.displayName + ', נפתח לך משתמש במערכת ועדת החינוך.\nכתובת: ' + site + '\nשם משתמש: ' + u.username + '\nסיסמה: הסיסמה המשותפת של הוועדה';
+      const m2 = UI.modal({
+        title: 'פרטי כניסה ל' + u.displayName,
+        body: '<p class="confirm-text">' + esc(u.displayName) + ' ייכנס/תיכנס עם <strong>הסיסמה המשותפת</strong>. העבירי לו את שם המשתמש ואת הכתובת.</p>' +
+          '<ul class="kv-list settings-list temp-pw"><li><span>כתובת</span><span class="setting-val ltr">' + esc(site) + '</span></li>' +
+          '<li><span>שם משתמש</span><span class="setting-val ltr">' + esc(u.username) + '</span></li></ul>',
+        footer: '<button type="button" class="btn btn-primary" data-copy>' + icon('file') + 'העתקת ההודעה</button><button type="button" class="btn btn-secondary" data-close>סגירה</button>'
+      });
+      m2.el.querySelector('[data-copy]').addEventListener('click', async () => {
+        try { await navigator.clipboard.writeText(msgS); UI.toast('ההודעה הועתקה'); } catch (e) { UI.toast('לא ניתן להעתיק אוטומטית', 'info'); }
+      });
+      return;
+    }
     const msg = 'שלום ' + u.displayName + ', נפתח לך משתמש במערכת ועדת החינוך.\nכתובת: ' + site + '\nשם משתמש: ' + u.username + '\nסיסמה זמנית: ' + temp + '\nבכניסה הראשונה תתבקש/י לבחור סיסמה אישית.';
     const md = UI.modal({
       title: 'פרטי כניסה ל' + u.displayName,

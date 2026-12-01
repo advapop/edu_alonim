@@ -275,6 +275,9 @@
       logout: () => req('POST', '/auth/logout', {}),
       changePassword: (current, next) => req('POST', '/auth/password', { current, next }),
       resetPassword: (userId) => req('POST', '/admin/reset-password', { userId }),
+      sharedStatus: () => req('GET', '/admin/shared-password'),
+      setShared: (password) => req('POST', '/admin/shared-password', { password }),
+      clearShared: () => req('DELETE', '/admin/shared-password'),
       exportAll: () => req('GET', '/export')
     };
   }

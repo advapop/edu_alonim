@@ -59,7 +59,8 @@
         await SP.logActivity('user', role === 'admin' ? 'משתמש נוצר עם הרשאת ניהול' : 'משתמש נוצר', saved.id);
         /* בשרת: סיסמה זמנית ראשונה למשתמש החדש */
         if (A.config.mode === 'server') {
-          saved.tempPassword = (await A.repos.server.resetPassword(saved.id)).tempPassword;
+          const r = await A.repos.server.resetPassword(saved.id);
+          saved.tempPassword = r.shared ? { shared: true } : r.tempPassword;
           await R.refresh();
         }
       }
@@ -82,13 +83,31 @@
       SP.ensure('users.manage');
       let temp = null;
       if (A.config.mode === 'server') {
-        temp = (await A.repos.server.resetPassword(id)).tempPassword;
+        const r = await A.repos.server.resetPassword(id);
+        temp = r.shared ? { shared: true } : r.tempPassword;
         await R.refresh();
       } else {
         await R.users.update(id, { passwordStatus: 'reset_pending', passwordResetAt: SP.nowStamp() });
       }
       await SP.logActivity('user', 'איפוס סיסמה', id);
       return temp;
+    }
+  };
+
+  /* סיסמה משותפת לכל מי שאינו יו״ר (בשרת בלבד) */
+  A.services.users.shared = {
+    status: () => A.repos.server.sharedStatus(),
+    async set(pw) {
+      SP.ensure('users.manage');
+      const r = await A.repos.server.setShared(pw);
+      await R.refresh();
+      await SP.logActivity('user', 'הוגדרה סיסמה משותפת לחברי הוועדה', me().id);
+      return r;
+    },
+    async clear() {
+      SP.ensure('users.manage');
+      await A.repos.server.clearShared();
+      await SP.logActivity('user', 'בוטלה הסיסמה המשותפת למשתמשים חדשים', me().id);
     }
   };
 

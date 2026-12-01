@@ -20,6 +20,7 @@ const PREFIX = { users: 'u', values: 'v', policySections: 'ps', meetings: 'mt', 
 const newId = (c) => (PREFIX[c] || 'x') + Date.now().toString(36) + crypto.randomBytes(3).toString('hex');
 const nowStamp = () => new Date().toISOString().slice(0, 19);
 
+const SHARED = '__shared__'; /* רשומת הסיסמה המשותפת בטבלת הסיסמאות (לא משתמש) */
 const isEditor = (u) => !!u && (u.role === 'chair' || u.role === 'admin');
 const fail = (status, message) => Object.assign(new Error(message), { status });
 
@@ -119,11 +120,15 @@ async function handle(req, res) {
   if (path === 'auth/login' && method === 'POST') {
     const username = String(body.username || '').trim().toLowerCase();
     if (!username) throw fail(400, 'יש להזין שם משתמש');
-    if ((await db().recentFailures(username, 15)) >= 8) throw fail(429, 'יותר מדי ניסיונות. נסו שוב בעוד רבע שעה');
+    /* נעילה מחמירה (יש סיסמה משותפת קצרה): 5 ניסיונות כושלים למשתמש ברבע שעה, 20 לכתובת רשת בשעה */
+    const ip = 'ip:' + String(req.headers['x-forwarded-for'] || (req.socket && req.socket.remoteAddress) || '').split(',')[0].trim();
+    if ((await db().recentFailures(username, 15)) >= 5) throw fail(429, 'יותר מדי ניסיונות. נסו שוב בעוד רבע שעה');
+    if ((await db().recentFailures(ip, 60)) >= 20) throw fail(429, 'יותר מדי ניסיונות מהמכשיר הזה. נסו שוב בעוד שעה');
     const user = (await db().all('users')).find((u) => String(u.username || '').toLowerCase() === username);
     const a = user && await db().getAuth(user.id);
     if (!user || user.active === false || !a || !auth.verifyPassword(body.password, a.pw_hash)) {
       await db().addFailure(username);
+      await db().addFailure(ip);
       throw fail(401, 'שם המשתמש או הסיסמה שגויים');
     }
     await db().clearFailures(username);
@@ -153,11 +158,38 @@ async function handle(req, res) {
     const target = await db().get('users', String(body.userId || ''));
     if (!target) throw fail(404, 'המשתמש לא נמצא');
     if (target.role === 'chair' && target.id !== user.id) throw fail(403, 'לא ניתן לאפס את סיסמת היו״ר');
+    /* אם הוגדרה סיסמה משותפת – המשתמש מקבל אותה (בלי חובת החלפה) */
+    const shared = target.role !== 'chair' && await db().getAuth(SHARED);
+    if (shared) {
+      await db().setAuth(target.id, shared.pw_hash, false);
+      await db().put('users', target.id, { ...target, passwordStatus: 'shared', passwordResetAt: nowStamp() });
+      return send(res, 200, { shared: true });
+    }
     const pw = auth.tempPassword();
     await db().setAuth(target.id, auth.hashPassword(pw), true);
     await db().removeUserSessions(target.id);
     await db().put('users', target.id, { ...target, passwordStatus: target.passwordStatus === 'set' ? 'reset_pending' : 'initial_pending', passwordResetAt: nowStamp() });
     return send(res, 200, { tempPassword: pw });
+  }
+  /* סיסמה משותפת לכל המשתמשים שאינם יו״ר (לבקשת היו״ר) */
+  if (path === 'admin/shared-password') {
+    if (!isEditor(user)) throw fail(403, 'אין לך הרשאה לפעולה הזו');
+    if (method === 'GET') return send(res, 200, { enabled: !!(await db().getAuth(SHARED)) });
+    if (method === 'DELETE') { await db().removeAuth(SHARED); return send(res, 200, { enabled: false }); }
+    if (method === 'POST') {
+      const pw = String(body.password || '');
+      if (pw.length < 4) throw fail(400, 'הסיסמה צריכה להכיל לפחות 4 תווים');
+      const h = auth.hashPassword(pw);
+      await db().setAuth(SHARED, h, false);
+      let count = 0;
+      for (const u of await db().all('users')) {
+        if (u.role === 'chair') continue;
+        await db().setAuth(u.id, h, false);
+        await db().put('users', u.id, { ...u, passwordStatus: 'shared' });
+        count++;
+      }
+      return send(res, 200, { enabled: true, count });
+    }
   }
   if (path === 'export' && method === 'GET') {
     if (!isEditor(user)) throw fail(403, 'אין לך הרשאה לפעולה הזו');
